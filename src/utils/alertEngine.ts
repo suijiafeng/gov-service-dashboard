@@ -46,8 +46,13 @@ export const QUEUE_THRESHOLDS = {
   redMinutes: 45,
 };
 
+export function countOpenWindows(windows: WindowItem[], business: string): number {
+  return windows.filter(w => w.business === business && (w.status === 'busy' || w.status === 'idle')).length;
+}
+
 // 预计等待时长 = 队列长度 × 近期平均办理时长 ÷ 开放窗口数
 export function estimateWaitMinutes(q: QueueItem): number {
+  if (q.waiting === 0) return 0;
   if (q.openWindows <= 0) return Number.POSITIVE_INFINITY;
   return Math.round((q.waiting * q.avgMinutes) / q.openWindows);
 }
@@ -73,6 +78,7 @@ export function evaluateAlerts(
     const level = queueLevel(q);
     if (!level) continue;
     const wait = estimateWaitMinutes(q);
+    const estimate = Number.isFinite(wait) ? `预计等待 ${wait} 分钟` : '暂无开放窗口';
     let suggestion: string | undefined;
     if (level === 'red') {
       const candidate = idleWindows.find(w => w.business !== q.type);
@@ -81,10 +87,10 @@ export function evaluateAlerts(
         : `暂无空闲窗口，建议启用备用窗口或引导市民自助/网办`;
     }
     alerts.push({
-      key: `queue-${q.type}`,
+      key: `queue-${q.type}-${level}${q.openWindows === 0 ? '-closed' : ''}`,
       level,
       source: '排队',
-      message: `「${q.type}」积压 ${q.waiting} 人，预计等待 ${wait} 分钟`,
+      message: `「${q.type}」积压 ${q.waiting} 人，${estimate}`,
       suggestion,
     });
   }

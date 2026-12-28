@@ -59,6 +59,15 @@ export function DispatchPanel() {
     }
   }, [acknowledged]);
 
+  useEffect(() => {
+    if (alertsState.loading || alertsState.error) return;
+    const active = new Set(alerts.map(a => a.key));
+    setAcknowledged(previous => {
+      const retained = [...previous].filter(key => !key.startsWith('queue-') || active.has(key));
+      return retained.length === previous.size ? previous : new Set(retained);
+    });
+  }, [alerts, alertsState.loading, alertsState.error]);
+
   const maxWaiting = Math.max(...queues.map(q => q.waiting), 1);
   const pendingAlerts = alerts.filter(a => !acknowledged.has(a.key));
 

@@ -1,4 +1,5 @@
 // Mock 数据定义
+import { countOpenWindows } from '../../utils/alertEngine.ts';
 
 // 市民年龄分布数据
 export const ageDistributionData = [
@@ -148,16 +149,6 @@ export const educationStats = {
 
 // ==================== v2 调度模式数据 ====================
 
-// 业务队列实时状态（来源：排队叫号系统，P1 切换为 WebSocket 推送）
-export const queueData = [
-  { type: '综合受理', waiting: 12, avgMinutes: 9, openWindows: 4 },
-  { type: '社保医保', waiting: 38, avgMinutes: 11, openWindows: 3 },
-  { type: '户籍身份', waiting: 16, avgMinutes: 7, openWindows: 3 },
-  { type: '不动产登记', waiting: 24, avgMinutes: 15, openWindows: 2 },
-  { type: '税务办理', waiting: 8, avgMinutes: 10, openWindows: 2 },
-  { type: '公积金', waiting: 3, avgMinutes: 6, openWindows: 1 },
-];
-
 // 窗口状态矩阵（来源：一窗受理平台坐席状态）
 export type WindowStatus = 'busy' | 'idle' | 'paused' | 'away';
 export const windowMatrix: { id: string; business: string; status: WindowStatus; item?: string; elapsed?: number }[] = [
@@ -178,6 +169,16 @@ export const windowMatrix: { id: string; business: string; status: WindowStatus;
   { id: '15', business: '公积金', status: 'busy', item: '公积金提取', elapsed: 5 },
   { id: '16', business: '综合受理', status: 'away' },
 ];
+
+// 业务队列实时状态（来源：排队叫号系统，P1 切换为 WebSocket 推送）
+export const queueData = [
+  { type: '综合受理', waiting: 12, avgMinutes: 9 },
+  { type: '社保医保', waiting: 38, avgMinutes: 11 },
+  { type: '户籍身份', waiting: 16, avgMinutes: 7 },
+  { type: '不动产登记', waiting: 24, avgMinutes: 15 },
+  { type: '税务办理', waiting: 8, avgMinutes: 10 },
+  { type: '公积金', waiting: 3, avgMinutes: 6 },
+].map(q => ({ ...q, openWindows: countOpenWindows(windowMatrix, q.type) }));
 
 // 效能考核指标（来源：一窗受理平台）
 export const efficiencyStats = {
