@@ -11,6 +11,8 @@ interface ModalProps {
 
 export function Modal({ title, subtitle, onClose, children, width = 560 }: ModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const startedOnBackdrop = useRef(false);
+
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
@@ -23,17 +25,27 @@ export function Modal({ title, subtitle, onClose, children, width = 560 }: Modal
       aria-label={title}
       className="fixed inset-0 m-auto max-h-none max-w-none bg-transparent p-4 text-inherit backdrop:bg-black/70"
       onCancel={onClose}
-      onClick={onClose}
+      onPointerDown={e => {
+        startedOnBackdrop.current = e.target === dialog.current;
+      }}
+      onClick={e => {
+        const shouldClose = e.target === dialog.current && startedOnBackdrop.current;
+        startedOnBackdrop.current = false;
+        if (shouldClose) onClose();
+      }}
     >
       <div
         className="relative max-h-[82vh] rounded-lg border border-[color:var(--gov-border-strong)] bg-[var(--gov-bg-panel-strong)] shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
         style={{ width, maxWidth: 'calc(100vw - 32px)' }}
-        onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-[color:var(--gov-border)] px-4 py-3">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h3 className="truncate text-sm font-semibold tracking-normal text-[var(--gov-text-primary)]">{title}</h3>
-            {subtitle && <span className="shrink-0 font-mono text-xs tabular-nums text-[var(--gov-text-muted)]">{subtitle}</span>}
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3 className="max-w-full shrink-0 truncate text-sm font-semibold tracking-normal text-[var(--gov-text-primary)]">{title}</h3>
+            {subtitle && (
+              <span className="min-w-0 truncate font-mono text-xs tabular-nums text-[var(--gov-text-muted)]" title={subtitle}>
+                {subtitle}
+              </span>
+            )}
           </div>
           <button
             type="button"

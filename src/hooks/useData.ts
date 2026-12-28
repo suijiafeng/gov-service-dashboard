@@ -58,9 +58,13 @@ function useApiData<T>(
   const [error, setError] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  const hasSource = source !== null;
   const retry = useCallback(() => {
+    if (hasSource) return;
+    setLoading(true);
+    setError(null);
     setAttempt((current) => current + 1);
-  }, []);
+  }, [hasSource]);
 
   useEffect(() => {
     if (source) return;

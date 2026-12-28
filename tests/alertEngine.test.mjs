@@ -61,3 +61,56 @@ test('等待人数和分钟数分别超过阈值时升级，达到阈值时不�
   assert.equal(level(1, 45), 'yellow');
   assert.equal(level(1, 46), 'red');
 });
+
+test('设备预警携带设备名称并按离线时长与故障区分级别', () => {
+  const devices = [
+    { name: '评价器05', type: '评价器', status: 'fault', offlineMinutes: 47 },
+    { name: '自助终端03', type: '自助终端', status: 'offline', offlineMinutes: 12 },
+    { name: '取号机01', type: '取号机', status: 'online' },
+  ];
+  const alerts = evaluateAlerts([], [], devices, [], [], [
+    { id: 'WO-1', device: '评价器05', status: '处理中', time: '09:36:41' },
+  ]);
+  assert.equal(alerts.length, 2);
+  assert.equal(alerts[0].deviceName, '评价器05');
+  assert.equal(alerts[0].level, 'red');
+  assert.equal(alerts[1].deviceName, '自助终端03');
+  assert.equal(alerts[1].level, 'yellow');
+});
+
+test('多个空闲窗口均获授权时，优先推荐本业务空闲窗口', () => {
+  const mixedWindows = [
+    { id: '01', business: '综合受理', status: 'idle' },
+    { id: '08', business: queue.type, status: 'idle' },
+  ];
+  const access = [
+    { id: '01', authorizedBusinesses: ['综合受理', queue.type] },
+    { id: '08', authorizedBusinesses: [queue.type] },
+  ];
+  const plan = diversionPlan(queue.type, mixedWindows, access);
+  assert.equal(plan.windowId, '08');
+  assert.match(plan.advice, /08 号/);
+});
+
+test('有开放窗口但预计等待溢出时提示超出可估算范围，不误报暂无开放窗口', () => {
+  const [overflowAlert] = evaluateAlerts(
+    [{ type: '超大队列', waiting: 1000, avgMinutes: 1e308, openWindows: 2 }],
+    [],
+    [],
+    [],
+  );
+  assert.equal(overflowAlert.level, 'red');
+  assert.match(overflowAlert.message, /超出可估算范围/);
+  assert.doesNotMatch(overflowAlert.message, /暂无开放窗口|Infinity|NaN/);
+  assert.doesNotMatch(overflowAlert.key, /-closed$/);
+
+  const [closedAlert] = evaluateAlerts(
+    [{ type: '超大队列', waiting: 1000, avgMinutes: 1e308, openWindows: 0 }],
+    [],
+    [],
+    [],
+  );
+  assert.equal(closedAlert.level, 'red');
+  assert.match(closedAlert.message, /暂无开放窗口/);
+  assert.match(closedAlert.key, /-closed$/);
+});

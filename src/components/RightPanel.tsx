@@ -8,7 +8,7 @@ import { useNarrowChart, usePhoneLayout } from '../hooks/usePhoneLayout';
 import { theme } from '../theme';
 
 function statusClass(status: string) {
-  if (status === '已完成') return 'text-[var(--gov-success)]';
+  if (status === '已完成') return 'text-[var(--gov-text-muted)]';
   if (status === '办理中') return 'text-[var(--gov-blue-light)]';
   if (status === '待叫号') return 'text-[var(--gov-gold-soft)]';
   return 'text-[var(--gov-danger)]';
@@ -29,7 +29,7 @@ export function RightPanel() {
     <div className="side-panel flex h-full w-[28%] min-w-0 flex-col gap-3 pl-2">
 
       <Card title="叫号记录" className="min-h-0 flex-[2]">
-        <QueryState query={recordsQuery}>
+        <QueryState query={recordsQuery} variant="list">
         {phone ? (
           <ul className="divide-y divide-[color:var(--gov-border)]">
             {visibleRecords.map((row, i) => (
@@ -69,7 +69,7 @@ export function RightPanel() {
       </Card>
 
       <Card title="各窗口服务量" className="min-h-0 flex-[1.5]">
-        <QueryState query={windowQuery}>
+        <QueryState query={windowQuery} variant="chart">
         <div className="chart-frame relative h-full">
           <ChartLegend items={[{ label: '本周', color: theme.blueLight }, { label: '上周', color: theme.weekPrior }]} />
           <EChart option={{
@@ -87,7 +87,7 @@ export function RightPanel() {
       </Card>
 
       <Card title="人员接待与目标" className="min-h-0 flex-[1.5]">
-        <QueryState query={staffQuery}>
+        <QueryState query={staffQuery} variant="chart">
         <div className="chart-frame relative h-full">
           <ChartLegend items={[{ label: '接待数', color: theme.blueLight }, { label: '目标', color: theme.gold }]} />
           <EChart option={{
@@ -112,7 +112,7 @@ export function RightPanel() {
       </Card>
 
       <Card title="预约时段" className="min-h-0 flex-[2.5]">
-        <QueryState query={slotQuery}>
+        <QueryState query={slotQuery} variant="chart">
         <div className="chart-frame h-full">
           <EChart option={{
             grid: chartGrid(rotate),

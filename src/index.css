@@ -59,6 +59,29 @@ html, body {
   cursor: default;
 }
 
+.gov-skeleton {
+  background: rgba(120, 175, 235, 0.14);
+  animation: gov-skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes gov-skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gov-btn {
+    transition: none;
+  }
+  .gov-btn:active:not(:disabled) {
+    transform: none;
+  }
+  .gov-skeleton {
+    animation: none;
+    opacity: 0.65;
+  }
+}
+
 .hall-shift {
   display: flex;
   flex-wrap: wrap;
@@ -78,6 +101,11 @@ html, body {
   margin-inline: 8px;
   font-weight: 500;
   color: var(--gov-text-primary);
+}
+
+.hall-shift-warn,
+.hall-shift-warn strong {
+  color: var(--gov-warning);
 }
 
 .hall-queue-row {

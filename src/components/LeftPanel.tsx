@@ -10,7 +10,7 @@ export function ChartLegend({ items }: { items: { label: string; color: string }
     <div className="chart-legend absolute top-0 right-0 z-10 flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-0.5 pr-1">
       {items.map(item => (
         <div key={item.label} className="flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+          <span className="h-1 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
           <span className="text-xs text-[var(--gov-text-muted)]">{item.label}</span>
         </div>
       ))}
@@ -54,7 +54,7 @@ export function LeftPanel() {
     <div className="side-panel flex h-full w-[28%] min-w-0 flex-col gap-3 pr-2">
 
       <Card title="今日办理事项" className="min-h-0 flex-[2.4]">
-        <QueryState query={itemRankingQuery}>
+        <QueryState query={itemRankingQuery} variant="list">
         <div className="flex h-full flex-col justify-around gap-2">
           {itemRanking.map((item, i) => (
             <div key={item.name} className="flex min-w-0 items-center gap-2">
@@ -77,7 +77,7 @@ export function LeftPanel() {
       </Card>
 
       <Card title="办事市民年龄" className="min-h-0 flex-[2.2]">
-        <QueryState query={ageQuery}>
+        <QueryState query={ageQuery} variant="chart">
         <div className="chart-frame relative h-full">
           <ChartLegend items={AGE_SERIES.map(s => ({ label: s.key, color: s.color }))} />
           <EChart option={{
@@ -92,7 +92,7 @@ export function LeftPanel() {
       </Card>
 
       <Card title="本周人流" className="min-h-0 flex-[2.2]">
-        <QueryState query={flowQuery}>
+        <QueryState query={flowQuery} variant="chart">
         <div className="chart-frame relative h-full">
           <ChartLegend items={[{ label: '现场办理', color: theme.blueLight }, { label: '网上办理', color: theme.gold }]} />
           <EChart option={{
@@ -110,7 +110,7 @@ export function LeftPanel() {
       </Card>
 
       <Card title="办件量" className="min-h-0 flex-[2.7]">
-        <QueryState query={visitQuery}>
+        <QueryState query={visitQuery} variant="split">
         <div className="visit-grid grid h-full grid-cols-3 items-center gap-3 pt-1">
           <div className="min-w-0 space-y-3">
             <div className="text-[13px] text-[var(--gov-text-secondary)]">上月</div>

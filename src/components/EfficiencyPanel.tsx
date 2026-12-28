@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useSnapshot } from '../hooks/SnapshotProvider';
 import { Card } from './Card';
 import { Modal } from './Modal';
@@ -25,9 +25,17 @@ interface EfficiencyPanelProps {
   overdueQuery: ReturnType<typeof useOverdueItems>;
   selectedOverdue: string | null;
   setSelectedOverdue: (id: string | null) => void;
+  urged: ReadonlySet<string>;
+  onUrgeOverdue: (item: { id: string; item: string; window: string }) => void;
 }
 
-export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOverdue }: EfficiencyPanelProps) {
+export function EfficiencyPanel({
+  overdueQuery,
+  selectedOverdue,
+  setSelectedOverdue,
+  urged,
+  onUrgeOverdue,
+}: EfficiencyPanelProps) {
   const source = useSnapshot();
   const efficiencyQuery = useEfficiencyStats();
   const satisfactionQuery = useSatisfactionStats();
@@ -37,7 +45,12 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
   const overdue = overdueQuery.data;
   const satisfaction = satisfactionQuery.data;
   const staff = staffQuery.data;
-  const [urged, setUrged] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (selectedOverdue && !overdueQuery.loading && !overdueQuery.error && !overdue.some(x => x.id === selectedOverdue)) {
+      setSelectedOverdue(null);
+    }
+  }, [selectedOverdue, overdue, overdueQuery.loading, overdueQuery.error, setSelectedOverdue]);
 
   const totalReviews =
     satisfaction.counts.great + satisfaction.counts.good + satisfaction.counts.ok + satisfaction.counts.bad;
@@ -48,7 +61,7 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
     <div className="side-panel flex h-full w-[28%] min-w-0 flex-col gap-3 pl-2">
 
       <Card title="办件时效" className="min-h-0 flex-[1.6]">
-        <QueryState query={efficiencyQuery}>
+        <QueryState query={efficiencyQuery} variant="kpi">
         <div className="stat-grid-4 grid h-full grid-cols-4 gap-px overflow-hidden rounded-md bg-[color:var(--gov-border)]">
           <KpiTile label="按期办结率" value={`${efficiency.onTimeRate}`} unit="%" warn={efficiency.onTimeRate < 99} />
           <KpiTile label="即办件占比" value={`${efficiency.immediateRate}`} unit="%" />
@@ -59,7 +72,7 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
       </Card>
 
       <Card title={overdueQuery.loading || overdueQuery.error ? '超期 / 临期承诺件' : `超期 / 临期承诺件 · ${overdue.length}`} className="min-h-0 flex-[2.4]">
-        <QueryState query={overdueQuery} ignoreEmpty>
+        <QueryState query={overdueQuery} variant="list" ignoreEmpty>
         <div className="custom-scrollbar h-full space-y-1 overflow-y-auto pr-1">
           {overdue.map(o => (
             <button
@@ -71,7 +84,7 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
             >
               <div className="flex w-full min-w-0 items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-[13px] text-[var(--gov-text-primary)]">{o.item}</span>
-                <span className={`shrink-0 text-xs tabular-nums ${o.level === 'overdue' ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-warning)]'}`}>
+                <span className={`shrink-0 text-xs tabular-nums ${o.level === 'overdue' ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-secondary)]'}`}>
                   {o.deadlineText}
                 </span>
               </div>
@@ -91,7 +104,7 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
       </Card>
 
       <Card title="好差评" className="min-h-0 flex-[2.6]">
-        <QueryState query={satisfactionQuery}>
+        <QueryState query={satisfactionQuery} variant="split">
         <div className="split-row flex h-full gap-3">
           <div className="flex w-24 shrink-0 flex-col items-center justify-center">
             <div className="relative h-20 w-20">
@@ -138,7 +151,7 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
       </Card>
 
       <Card title="窗口人员" className="min-h-0 flex-[2.4]">
-        <QueryState query={staffQuery}>
+        <QueryState query={staffQuery} variant="chart">
         <div className="chart-frame relative h-full">
           <ChartLegend items={[{ label: '接待数', color: theme.blueLight }, { label: '满意率 %', color: theme.gold }]} />
           <EChart option={{
@@ -180,10 +193,10 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
         const sent = urged.has(o.id);
         return (
           <Modal title={o.item} subtitle={o.id} onClose={() => setSelectedOverdue(null)} width={500}>
-            <QueryState query={overdueQuery}>
+            <QueryState query={overdueQuery} variant="detail">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="text-[13px] text-[var(--gov-text-secondary)]">{o.window}</span>
-              <span className={`shrink-0 text-xs tabular-nums ${isOver ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-warning)]'}`}>
+              <span className={`shrink-0 text-xs tabular-nums ${isOver ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-secondary)]'}`}>
                 {o.deadlineText}
               </span>
             </div>
@@ -207,7 +220,7 @@ export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOver
             </dl>
             {!source && <button
               type="button"
-              onClick={() => setUrged(prev => new Set(prev).add(o.id))}
+              onClick={() => onUrgeOverdue(o)}
               disabled={sent}
               className={`gov-btn mt-4 w-full rounded-md border py-1.5 text-[13px] ${
                 sent

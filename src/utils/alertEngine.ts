@@ -40,6 +40,7 @@ export interface AlertItem {
   message: string;
   suggestion?: string;
   business?: string;
+  deviceName?: string;
   overdueId?: string;
 }
 
@@ -71,7 +72,8 @@ export function queueLevel(q: QueueItem): AlertLevel | null {
 export function diversionPlan(business: string, windows: WindowItem[], access: WindowAccess[]) {
   const idle = windows.filter(w => w.status === 'idle');
   const grants = new Map(access.map(d => [d.id, d.authorizedBusinesses]));
-  const candidate = idle.find(w => grants.get(w.id)?.includes(business));
+  const authorized = idle.filter(w => grants.get(w.id)?.includes(business));
+  const candidate = authorized.find(w => w.business === business) ?? authorized[0];
   if (candidate) return { windowId: candidate.id, advice: `可联系空闲的 ${candidate.id} 号窗口分流` };
   const advice = idle.some(w => !grants.has(w.id))
     ? '部分窗口的授权信息暂不可用，请先核实可受理业务'
@@ -108,7 +110,11 @@ export function evaluateAlerts(
     const level = queueLevel(q);
     if (!level) continue;
     const wait = estimateWaitMinutes(q);
-    const estimate = Number.isFinite(wait) ? `预计等待 ${wait} 分钟` : '暂无开放窗口';
+    const estimate = q.openWindows <= 0
+      ? '暂无开放窗口'
+      : Number.isFinite(wait)
+        ? `预计等待 ${wait} 分钟`
+        : '超出可估算范围';
     alerts.push({
       key: `queue-${q.type}-${level}${q.openWindows === 0 ? '-closed' : ''}`,
       level,
@@ -127,6 +133,7 @@ export function evaluateAlerts(
       key: `device-${d.name}-${d.status}-${level}-${order?.id ?? ''}`,
       level,
       source: '设备',
+      deviceName: d.name,
       message: `${d.name} ${d.status === 'fault' ? '故障' : '离线'}${d.offlineMinutes ? ` ${d.offlineMinutes} 分钟` : ''}`,
       suggestion: order ? `运维工单${order.status}` : undefined,
     });

@@ -36,14 +36,25 @@ function signed(value: number, digits: number) {
 
 function deltaTone(favorable: boolean, flat: boolean) {
   if (flat) return 'var(--gov-text-muted)';
-  return favorable ? 'var(--gov-success)' : 'var(--gov-danger)';
+  return favorable ? 'var(--gov-text-secondary)' : 'var(--gov-danger)';
 }
 
-export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; deviceQuery: ReturnType<typeof useDeviceStats> }) {
+export function CenterPanel({
+  mode,
+  deviceQuery,
+  selectedSite,
+  setSelectedSite,
+  onOpenDevice,
+}: {
+  mode: DashboardMode;
+  deviceQuery: ReturnType<typeof useDeviceStats>;
+  selectedSite: string | null;
+  setSelectedSite: (name: string | null) => void;
+  onOpenDevice: (deviceName?: string) => void;
+}) {
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapError, setMapError] = useState<Error | null>(null);
   const [mapAttempt, setMapAttempt] = useState(0);
-  const [selectedSite, setSelectedSite] = useState<string | null>(null);
   const chartRef = useRef<EChartsReactCore>(null);
   const phone = usePhoneLayout();
   const narrow = useNarrowChart();
@@ -88,7 +99,7 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
   const onlineDevices = deviceStats.devices.filter(d => d.status === 'online').length;
   const onlineRate = deviceStats.devices.length
     ? Math.round((onlineDevices / deviceStats.devices.length) * 1000) / 10
-    : 100;
+    : null;
   const abnormalDevices = deviceStats.devices.filter(d => d.status !== 'online');
 
   const trendFirst = performanceTrend[0];
@@ -138,8 +149,9 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
       min: 0,
       max: maxResidence,
       seriesIndex: 0,
+      zlevel: 4,
       left: phone ? 8 : 24,
-      bottom: phone ? 12 : 190,
+      bottom: phone ? 12 : 24,
       itemWidth: 8,
       itemHeight: phone ? 64 : 90,
       text: ['高', '低'],
@@ -281,7 +293,7 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
   return (
     <div className="center-panel flex h-full flex-1 flex-col px-2">
       <div className="map-stage relative min-h-0 flex-[8]">
-        <QueryState query={mapQuery}>
+        <QueryState query={mapQuery} variant="map">
         <div className="map-overlay absolute top-3 left-3 z-10 max-w-[calc(100%-1rem)] rounded-md border border-[color:var(--gov-border)] bg-[var(--gov-bg-panel-strong)] px-3 py-1.5">
           <span className="text-sm font-semibold tracking-normal text-[var(--gov-text-primary)]">
             {mode === 'dispatch' ? '市域网点运行' : '办事市民居住地'}
@@ -291,14 +303,20 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
         {mode === 'dispatch' ? (
           <div className="map-overlay absolute top-3 right-3 z-20 max-w-full rounded-md border border-[color:var(--gov-border)] bg-[var(--gov-bg-panel-strong)] px-3 py-2">
             <div className="mb-1.5 text-[13px] font-semibold tracking-normal text-[var(--gov-text-primary)]">全市网点</div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {(Object.keys(SITE_STATUS_META) as (keyof typeof SITE_STATUS_META)[]).map(k => (
-                <div key={k} className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: SITE_STATUS_META[k].color }} />
-                  <span className="text-xs text-[var(--gov-text-secondary)]">{SITE_STATUS_META[k].label}</span>
-                  <span className="font-mono text-[13px] tabular-nums text-[var(--gov-text-primary)]">{statusCount[k]}</span>
-                </div>
-              ))}
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+              {(Object.keys(SITE_STATUS_META) as (keyof typeof SITE_STATUS_META)[]).map(k => {
+                const isAlert = k === 'alert' && statusCount[k] > 0;
+                return (
+                  <div key={k} className="flex items-baseline gap-1.5">
+                    <span className={`text-xs ${isAlert ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-muted)]'}`}>
+                      {SITE_STATUS_META[k].label}
+                    </span>
+                    <span className={`font-mono text-[13px] tabular-nums ${isAlert ? 'font-medium text-[var(--gov-danger)]' : 'text-[var(--gov-text-primary)]'}`}>
+                      {statusCount[k]}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -367,10 +385,22 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
 
       <div className="bottom-stage relative mt-3 flex min-h-0 flex-[2] flex-col">
         {mode === 'dispatch' ? (
-          <Card title="分流与设备" className="h-full">
-            <QueryState query={[diversionQuery, deviceQuery]}>
+          <Card
+            title="分流与设备"
+            action={
+              <button
+                type="button"
+                onClick={() => onOpenDevice()}
+                className="gov-btn min-h-7 px-1 text-xs text-[var(--gov-text-secondary)] hover:text-[var(--gov-text-primary)] hover:underline"
+              >
+                查看全部设备
+              </button>
+            }
+            className="h-full"
+          >
+            <QueryState query={[diversionQuery, deviceQuery]} variant="split">
             <div className="split-row flex h-full items-stretch gap-3">
-              <div className="grid flex-1 grid-cols-3 gap-px overflow-hidden rounded-md bg-[color:var(--gov-border)]">
+              <div className="grid flex-[1.15] grid-cols-3 gap-px overflow-hidden rounded-md bg-[color:var(--gov-border)]">
                 {[
                   {
                     label: '网办分流率',
@@ -381,33 +411,48 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
                   { label: '预约爽约率', value: `${diversion.noShowRate}%`, sub: '', subColor: 'var(--gov-text-muted)' },
                   { label: '自助办理占比', value: `${diversion.selfServiceShare}%`, sub: '', subColor: 'var(--gov-text-muted)' },
                 ].map(t => (
-                  <div key={t.label} className="flex flex-col items-center justify-center bg-[var(--gov-bg-panel)] px-2">
-                    <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--gov-text-primary)]">{t.value}</span>
+                  <div key={t.label} className="flex flex-col items-center justify-center bg-[var(--gov-bg-panel)] px-1 text-center">
+                    <span className="font-mono text-xl font-semibold tabular-nums text-[var(--gov-text-primary)] min-[1441px]:text-2xl">{t.value}</span>
                     <span className="mt-0.5 text-[13px] text-[var(--gov-text-secondary)]">{t.label}</span>
-                    <span className="mt-0.5 min-h-4 text-xs tabular-nums" style={{ color: t.subColor }}>{t.sub}</span>
+                    <span className="mt-0.5 min-h-4 whitespace-nowrap text-[11px] leading-tight tabular-nums" style={{ color: t.subColor }}>{t.sub}</span>
                   </div>
                 ))}
               </div>
-              <div className="flex min-w-0 flex-1 items-center gap-4 px-1">
+              <div className="flex min-h-0 min-w-0 flex-1 items-center gap-4 px-1">
                 <div className="shrink-0">
-                  <span className={`font-mono text-2xl font-semibold tabular-nums ${onlineRate < 95 ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-primary)]'}`}>{onlineRate}%</span>
+                  <span className={`font-mono text-2xl font-semibold tabular-nums ${onlineRate !== null && onlineRate < 95 ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-primary)]'}`}>
+                    {onlineRate !== null ? `${onlineRate}%` : '—'}
+                  </span>
                   <div className="text-[13px] text-[var(--gov-text-secondary)]">设备在线率</div>
-                  <div className="text-xs tabular-nums text-[var(--gov-text-muted)]">{onlineDevices}/{deviceStats.devices.length} 台在线</div>
+                  <div className="text-xs tabular-nums text-[var(--gov-text-muted)]">
+                    {deviceStats.devices.length > 0 ? `${onlineDevices}/${deviceStats.devices.length} 台在线` : '暂无设备监测数据'}
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  {abnormalDevices.map(d => (
-                    <div key={d.name} className="flex min-w-0 items-center justify-between gap-2 text-xs">
-                      <span className="min-w-0 truncate text-[var(--gov-text-primary)]">
-                        {d.name} · {d.status === 'fault' ? '故障' : '离线'}{d.offlineMinutes != null ? ` ${d.offlineMinutes} 分钟` : ''}
-                      </span>
-                      <span className="shrink-0 text-[var(--gov-warning)]">
-                        {currentDeviceOrder(deviceStats.workOrders, d.name)?.status ?? '待派单'}
-                      </span>
-                    </div>
-                  ))}
-                  {abnormalDevices.length === 0 && (
+                <div className="custom-scrollbar min-h-0 max-h-full min-w-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
+                  {abnormalDevices.map(d => {
+                    const order = currentDeviceOrder(deviceStats.workOrders, d.name);
+                    return (
+                      <button
+                        key={d.name}
+                        type="button"
+                        onClick={() => onOpenDevice(d.name)}
+                        title={`查看 ${d.name} 运维工单`}
+                        className="gov-btn flex w-full min-w-0 items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-xs hover:bg-[rgba(120,175,235,0.1)]"
+                      >
+                        <span className="min-w-0 truncate text-[var(--gov-text-primary)]">
+                          {d.name} · {d.status === 'fault' ? '故障' : '离线'}{d.offlineMinutes != null ? ` ${d.offlineMinutes} 分钟` : ''}
+                        </span>
+                        <span className={`shrink-0 ${order ? 'text-[var(--gov-text-muted)]' : 'text-[var(--gov-danger)]'}`}>
+                          {order?.status ?? '待派单'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {deviceStats.devices.length === 0 ? (
+                    <div className="text-[13px] text-[var(--gov-text-muted)]">暂无设备监测数据</div>
+                  ) : abnormalDevices.length === 0 ? (
                     <div className="text-[13px] text-[var(--gov-text-muted)]">全部设备在线</div>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -415,7 +460,7 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
           </Card>
         ) : (
           <Card title={performanceTrend.length > 1 ? `近 ${performanceTrend.length} 个月运行成效` : '运行成效'} className="h-full">
-            <QueryState query={trendQuery}>
+            <QueryState query={trendQuery} variant="split">
             <div className="split-row flex h-full items-stretch gap-3">
               <dl className="w-56 shrink-0 divide-y divide-[color:var(--gov-border)]">
                 {trendCards.map(t => (
@@ -472,13 +517,13 @@ export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; device
         const maxQ = detail ? Math.max(...detail.queues.map(q => q.waiting), 1) : 1;
         return (
           <Modal title={site?.name ?? selectedSite} onClose={() => setSelectedSite(null)} width={640}>
-            <QueryState query={siteDetailsQuery}>
+            <QueryState query={siteDetailsQuery} variant="detail">
             {!site || !detail || !meta ? (
               <div className="py-6 text-center text-[13px] text-[var(--gov-text-muted)]">暂无该网点详情</div>
             ) : (
             <>
             <div className="mb-3 flex items-center justify-between gap-3">
-              <span className="text-[13px]" style={{ color: meta.color }}>{meta.label}</span>
+              <span className={`text-[13px] ${site.status === 'alert' ? 'font-medium text-[var(--gov-danger)]' : 'text-[var(--gov-text-secondary)]'}`}>{meta.label}</span>
               <span className="font-mono text-xs tabular-nums text-[var(--gov-text-muted)]">值班 {detail.dutyPhone}</span>
             </div>
 
