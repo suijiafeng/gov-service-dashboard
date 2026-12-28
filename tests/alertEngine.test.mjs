@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { estimateWaitMinutes, evaluateAlerts, queueLevel } from '../src/utils/alertEngine.ts';
+import { diversionPlan, estimateWaitMinutes, evaluateAlerts, queueLevel } from '../src/utils/alertEngine.ts';
 
 const queue = { type: '不动产登记', waiting: 24, avgMinutes: 15, openWindows: 2 };
 const windows = [
@@ -14,12 +14,15 @@ test('有空闲窗口但未获授权时，不建议分流', () => {
   const [alert] = evaluateAlerts([queue], windows, [], [], details);
   assert.match(alert.message, /180 分钟/);
   assert.match(alert.suggestion, /暂无可受理/);
+  assert.equal(diversionPlan(queue.type, windows, details).windowId, undefined);
   assert.doesNotMatch(alert.suggestion, /04|08|12/);
 });
 
 test('跳过未授权和忙碌窗口，允许跨业务的已授权窗口', () => {
   const extra = { id: '12', authorizedBusinesses: ['户籍身份', queue.type] };
-  const [alert] = evaluateAlerts([queue], windows, [], [], [extra, ...details.slice(0, 2)]);
+  const access = [extra, ...details.slice(0, 2)];
+  const [alert] = evaluateAlerts([queue], windows, [], [], access);
+  assert.equal(diversionPlan(queue.type, windows, access).windowId, '12');
   assert.match(alert.suggestion, /12 号/);
   assert.doesNotMatch(alert.suggestion, /04|08/);
 });

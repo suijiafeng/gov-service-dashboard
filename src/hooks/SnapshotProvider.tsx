@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { fetchSnapshot, MAX_AGE_MS, type Snapshot } from '../api/snapshot';
 
 const endpoint = import.meta.env.VITE_DASHBOARD_SNAPSHOT_URL?.trim() ?? '';
+export const hasSnapshotSource = Boolean(endpoint);
 const Source = createContext<Snapshot | null>(null);
 export const useSnapshot = () => useContext(Source);
 

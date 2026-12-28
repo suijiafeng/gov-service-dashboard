@@ -3,7 +3,7 @@ import { Card } from './Card';
 import { Modal } from './Modal';
 import { QueryState } from './QueryState';
 import type { AlertState } from '../hooks/useAlerts';
-import { diversionAdvice, estimateWaitMinutes, queueLevel, QUEUE_THRESHOLDS } from '../utils/alertEngine';
+import { diversionAdvice, diversionPlan, estimateWaitMinutes, queueLevel, QUEUE_THRESHOLDS } from '../utils/alertEngine';
 
 const STATUS_META = {
   busy: { label: '办理中', color: 'var(--gov-text-secondary)' },
@@ -29,6 +29,7 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
   const [lastMarked, setLastMarked] = useState<string | null>(null);
   const undo = reviewed.find(a => a.key === lastMarked);
   const focusedQueue = queues.find(q => q.type === focusBusiness);
+  const recommendedId = focusBusiness ? diversionPlan(focusBusiness, windows, alerts.access ?? []).windowId : undefined;
   useEffect(() => {
     if (focusBusiness && !focusedQueue && !queueQuery.loading) setFocusBusiness(null);
   }, [focusBusiness, focusedQueue, queueQuery.loading]);
@@ -37,11 +38,14 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
   const visibleAlerts = showReviewed ? reviewed : pending;
   const longestWait = Math.max(...queues.map(estimateWaitMinutes).filter(Number.isFinite), 1);
 
-  function showWindows(business: string) {
+  function showWindows(business: string, moveFocus = true) {
     setFocusBusiness(business);
-    const target = grid.current?.querySelector<HTMLButtonElement>(`[data-business="${CSS.escape(business)}"]`);
+    const id = diversionPlan(business, windows, alerts.access ?? []).windowId
+      ?? windows.find(w => w.business === business && (w.status === 'busy' || w.status === 'idle'))?.id
+      ?? windows.find(w => w.business === business)?.id;
+    const target = id ? grid.current?.querySelector<HTMLButtonElement>(`[data-window-id="${CSS.escape(id)}"]`) : null;
     (target ?? grid.current)?.scrollIntoView({ block: 'nearest' });
-    target?.focus({ preventScroll: true });
+    if (moveFocus) target?.focus({ preventScroll: true });
   }
 
   function clearFocus() {
@@ -71,8 +75,7 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
                 type="button"
                 onClick={() => {
                   if (focusBusiness === q.type) setFocusBusiness(null);
-                  else if (window.matchMedia('(max-width: 1100px)').matches) showWindows(q.type);
-                  else setFocusBusiness(q.type);
+                  else showWindows(q.type, window.matchMedia('(max-width: 1100px)').matches);
                 }}
                 aria-pressed={focusBusiness === q.type}
                 aria-controls="window-grid"
@@ -115,16 +118,17 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
           onClick={clearFocus}>显示全部窗口</button>}
         className="min-h-0 flex-[3.5]">
         <QueryState query={windowQuery}>
-        <div id="window-grid" ref={grid} className="window-grid grid h-full grid-cols-4 gap-1.5 py-0.5">
+        <div id="window-grid" ref={grid} className="window-grid custom-scrollbar grid h-full grid-cols-4 gap-1.5 overflow-y-auto py-0.5">
           {windows.map(w => {
             const meta = STATUS_META[w.status];
-            const dimmed = Boolean(focusBusiness && w.business !== focusBusiness);
+            const dimmed = Boolean(focusBusiness && w.business !== focusBusiness && w.id !== recommendedId);
             return (
               <button
                 key={w.id}
                 type="button"
                 onClick={() => setSelectedWindow(w.id)}
                 data-business={w.business}
+                data-window-id={w.id}
                 title={`查看 ${w.id} 号窗口详情`}
                 className={`gov-btn flex min-w-0 flex-col items-center justify-center rounded-md bg-[#183452] px-1 py-1 text-center hover:bg-[#24496e] ${
                   dimmed ? 'opacity-70 hover:opacity-100 focus:opacity-100' : focusBusiness ? 'ring-1 ring-inset ring-[var(--gov-focus)]' : ''

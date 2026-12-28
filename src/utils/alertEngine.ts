@@ -68,13 +68,19 @@ export function queueLevel(q: QueueItem): AlertLevel | null {
   return null;
 }
 
-export function diversionAdvice(business: string, windows: WindowItem[], access: WindowAccess[]) {
+export function diversionPlan(business: string, windows: WindowItem[], access: WindowAccess[]) {
   const idle = windows.filter(w => w.status === 'idle');
   const grants = new Map(access.map(d => [d.id, d.authorizedBusinesses]));
   const candidate = idle.find(w => grants.get(w.id)?.includes(business));
-  if (candidate) return `可联系空闲的 ${candidate.id} 号窗口分流`;
-  if (idle.some(w => !grants.has(w.id))) return '部分窗口的授权信息暂不可用，请先核实可受理业务';
-  return '暂无可受理该业务的空闲窗口';
+  if (candidate) return { windowId: candidate.id, advice: `可联系空闲的 ${candidate.id} 号窗口分流` };
+  const advice = idle.some(w => !grants.has(w.id))
+    ? '部分窗口的授权信息暂不可用，请先核实可受理业务'
+    : '暂无可受理该业务的空闲窗口';
+  return { windowId: undefined, advice };
+}
+
+export function diversionAdvice(business: string, windows: WindowItem[], access: WindowAccess[]) {
+  return diversionPlan(business, windows, access).advice;
 }
 
 type DeviceOrder = { id: string; device: string; status: string; time?: string };

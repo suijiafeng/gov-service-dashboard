@@ -7,14 +7,29 @@ import { RightPanel } from './components/RightPanel';
 import { DispatchPanel } from './components/DispatchPanel';
 import { EfficiencyPanel } from './components/EfficiencyPanel';
 import { useUnscaledLayout } from './hooks/usePhoneLayout';
-import { useAlerts } from './hooks/useAlerts';
+import { useAcknowledgements, useAlerts } from './hooks/useAlerts';
+import { SnapshotProvider } from './hooks/SnapshotProvider';
 
 // 调度模式：值班长日常运营指挥；汇报模式：领导视察 / 上级检查展示
 export type DashboardMode = 'dispatch' | 'report';
 
 export function App() {
   const [mode, setMode] = useState<DashboardMode>('dispatch');
-  const alerts = useAlerts();
+  const acknowledgements = useAcknowledgements();
+  return (
+    <SnapshotProvider>
+      <Dashboard mode={mode} onToggleMode={() => setMode(m => m === 'dispatch' ? 'report' : 'dispatch')}
+        acknowledgements={acknowledgements} />
+    </SnapshotProvider>
+  );
+}
+
+function Dashboard({ mode, onToggleMode, acknowledgements }: {
+  mode: DashboardMode;
+  onToggleMode: () => void;
+  acknowledgements: ReturnType<typeof useAcknowledgements>;
+}) {
+  const alerts = useAlerts(acknowledgements);
   const [selectedOverdue, setSelectedOverdue] = useState<string | null>(null);
   const unscaled = useUnscaledLayout();
 
@@ -41,7 +56,7 @@ export function App() {
       <div className="dash-shell relative z-10 flex flex-col" style={{ width: '100%', height: '100%' }}>
         <Header mode={mode} alerts={alerts} onToggleMode={() => {
           setSelectedOverdue(null);
-          setMode(m => (m === 'dispatch' ? 'report' : 'dispatch'));
+          onToggleMode();
         }} />
 
         <main
