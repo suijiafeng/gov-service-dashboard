@@ -59,6 +59,47 @@ html, body {
   cursor: default;
 }
 
+.hall-shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 32px;
+  color: var(--gov-text-secondary);
+}
+
+.hall-shift strong {
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--gov-text-primary);
+}
+
+.hall-shift b {
+  margin-inline: 8px;
+  font-weight: 500;
+  color: var(--gov-text-primary);
+}
+
+.hall-queue-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 3.5rem 3rem 5.5rem;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 6px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hall-queue-row > :first-child { text-align: left; }
+
+@media (max-width: 480px) {
+  .hall-shift { column-gap: 16px; }
+  .hall-queue-row {
+    grid-template-columns: 4.25rem minmax(0, 1fr) 3rem 2.5rem 5rem;
+    gap: 4px;
+  }
+}
+
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
 }

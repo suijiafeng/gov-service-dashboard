@@ -49,6 +49,7 @@ export function Header({ mode, alerts, onToggleMode }: HeaderProps) {
   };
 
   const dispatch = mode === 'dispatch';
+  const switchLabel = dispatch ? '切换到汇报模式' : '切换到调度模式';
   const query = dispatch ? alerts : announcement;
   const first = alerts.queues.find(q => q.waiting > 0);
   const longest = first && estimateWaitMinutes(first);
@@ -63,10 +64,10 @@ export function Header({ mode, alerts, onToggleMode }: HeaderProps) {
           title={isFullscreen ? '双击退出全屏' : '双击进入全屏'}
         >
           <h1 className="text-lg font-semibold leading-snug tracking-normal text-[var(--gov-text-primary)] min-[1101px]:truncate min-[1101px]:text-[22px]">
-            {mode === 'dispatch' ? '政务服务大厅运营指挥平台' : '政务服务大厅综合监控平台'}
+            杭州市政务服务中心 · {dispatch ? '大厅调度' : '运行汇报'}
           </h1>
           <p className="mt-0.5 text-[13px] leading-snug tracking-normal text-[var(--gov-text-muted)] min-[1101px]:truncate">
-            杭州市政务服务中心 · 市民中心主厅 · {source
+            市民中心主厅 · {source
               ? <time className="whitespace-nowrap" dateTime={new Date(source.generatedAt).toISOString()}>
                   更新于 {formatClock(new Date(source.generatedAt)).slice(-8)}
                 </time>
@@ -78,13 +79,13 @@ export function Header({ mode, alerts, onToggleMode }: HeaderProps) {
           <button
             type="button"
             onClick={onToggleMode}
+            aria-label={switchLabel}
             className="gov-btn inline-flex items-center gap-1.5 rounded-md border border-[#2563a8] bg-[rgba(12,35,68,0.85)] px-2.5 py-1 text-[13px] text-[#81d4fa] hover:border-[#4fc3f7] hover:text-white"
-            aria-label={dispatch ? '切换到汇报模式' : '切换到调度模式'}
           >
             {mode === 'dispatch'
               ? <Presentation size={16} strokeWidth={1.75} />
               : <MonitorCog size={16} strokeWidth={1.75} />}
-            <span>{mode === 'dispatch' ? '切换到汇报模式' : '切换到调度模式'}</span>
+            <span>{switchLabel}</span>
           </button>
           <div className="text-right leading-tight">
             <div className="font-mono text-[13px] tabular-nums text-[#64b5f6]">{formatClock(time)}</div>
@@ -101,14 +102,17 @@ export function Header({ mode, alerts, onToggleMode }: HeaderProps) {
             {dispatch ? '重新加载大厅数据' : '重新加载公告'}
           </button>
         ) : dispatch ? (
-          <>
-            <span>排队 {alerts.queues.reduce((total, q) => total + q.waiting, 0)} 人</span>
-            {first && <span>{first.type} · {Number.isFinite(longest) ? `预计等待最长，约 ${longest} 分钟` : '暂无开放窗口'}</span>}
-            <span>空闲窗口 {alerts.windowQuery.data.filter(w => w.status === 'idle').length} 个</span>
-            <span role="status">待确认预警 {alerts.pending.length} 条
-              {urgent > 0 && <span className="text-[var(--gov-danger)]">（紧急 {urgent} 条）</span>}
+          <div className="hall-shift">
+            <span>正在排队 <strong>{alerts.queues.reduce((total, q) => total + q.waiting, 0)}</strong> 人</span>
+            <span>空闲窗口 <strong>{alerts.windowQuery.data.filter(w => w.status === 'idle').length}</strong> 个</span>
+            {first && <span>
+              {Number.isFinite(longest) ? '预计等候最久' : '尚未开窗'}
+              <b>{first.type}</b>{Number.isFinite(longest) && <>约 <strong>{longest}</strong> 分钟</>}
+            </span>}
+            <span role="status">待确认预警 <strong>{alerts.pending.length}</strong> 条
+              {urgent > 0 && <span className="ml-2 text-[var(--gov-danger)]">紧急 {urgent} 条</span>}
             </span>
-          </>
+          </div>
         ) : <span>{announcement.data || '暂无公告'}</span>}
         {fullscreenError && <span role="alert">无法切换全屏，请检查浏览器设置</span>}
       </div>

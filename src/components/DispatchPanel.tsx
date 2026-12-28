@@ -33,13 +33,22 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
     if (focusBusiness && !focusedQueue && !queueQuery.loading) setFocusBusiness(null);
   }, [focusBusiness, focusedQueue, queueQuery.loading]);
   const grid = useRef<HTMLDivElement>(null);
+  const queueList = useRef<HTMLDivElement>(null);
   const visibleAlerts = showReviewed ? reviewed : pending;
   const longestWait = Math.max(...queues.map(estimateWaitMinutes).filter(Number.isFinite), 1);
 
   function showWindows(business: string) {
     setFocusBusiness(business);
-    grid.current?.scrollIntoView({ block: 'nearest' });
-    grid.current?.querySelector<HTMLButtonElement>(`[data-business="${CSS.escape(business)}"]`)?.focus({ preventScroll: true });
+    const target = grid.current?.querySelector<HTMLButtonElement>(`[data-business="${CSS.escape(business)}"]`);
+    (target ?? grid.current)?.scrollIntoView({ block: 'nearest' });
+    target?.focus({ preventScroll: true });
+  }
+
+  function clearFocus() {
+    const selected = queueList.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    setFocusBusiness(null);
+    selected?.focus({ preventScroll: true });
+    selected?.scrollIntoView({ block: 'nearest' });
   }
 
   return (
@@ -47,7 +56,10 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
 
       <Card title="业务队列" action={<span className="text-xs text-[var(--gov-text-muted)]">按预计等待时间排序</span>} className="min-h-0 flex-[3]">
         <QueryState query={queueQuery}>
-        <div className="custom-scrollbar flex h-full flex-col justify-between gap-1 overflow-y-auto">
+        <div ref={queueList} className="custom-scrollbar flex h-full flex-col justify-between gap-0.5 overflow-y-auto">
+          <div className="hall-queue-row text-xs text-[var(--gov-text-muted)]">
+            <span>业务</span><span /><span>开放窗口</span><span>排队</span><span>预计等候</span>
+          </div>
           {queues.map(q => {
             const wait = estimateWaitMinutes(q);
             const level = queueLevel(q);
@@ -57,25 +69,33 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
               <button
                 key={q.type}
                 type="button"
-                onClick={() => setFocusBusiness(f => (f === q.type ? null : q.type))}
+                onClick={() => {
+                  if (focusBusiness === q.type) setFocusBusiness(null);
+                  else if (window.matchMedia('(max-width: 1100px)').matches) showWindows(q.type);
+                  else setFocusBusiness(q.type);
+                }}
                 aria-pressed={focusBusiness === q.type}
                 aria-controls="window-grid"
                 title={focusBusiness === q.type ? '显示全部窗口' : `高亮${q.type}窗口`}
-                className={`gov-btn flex min-h-7 items-center gap-2 rounded-md px-1.5 py-0.5 text-left max-[1100px]:min-h-10 ${
+                className={`gov-btn hall-queue-row min-h-7 rounded-md py-0.5 max-[1100px]:min-h-10 ${
                   focusBusiness === q.type ? 'bg-[rgba(120,175,235,0.16)]' : 'hover:bg-[rgba(120,175,235,0.08)]'
                 }`}
               >
-                <span className={`w-[4.5rem] shrink-0 truncate text-[13px] ${focusBusiness === q.type ? 'text-[var(--gov-link)]' : 'text-[var(--gov-text-secondary)]'}`}>{q.type}</span>
-                <div aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-sm bg-[rgba(120,175,235,0.16)]">
+                <span className={`truncate text-[13px] ${focusBusiness === q.type ? 'text-[var(--gov-link)]' : 'text-[var(--gov-text-secondary)]'}`}>{q.type}</span>
+                <div aria-hidden="true" className="h-1.5 min-w-0 overflow-hidden rounded-sm bg-[rgba(120,175,235,0.16)]">
                   <div
                     className="h-full rounded-sm"
                     style={{ width: Number.isFinite(wait) ? `${(wait / longestWait) * 100}%` : '0%', backgroundColor: barColor }}
                   />
                 </div>
-                <span className="w-12 shrink-0 text-right font-mono text-sm tabular-nums text-[var(--gov-text-primary)]">
+                <span className="text-sm text-[var(--gov-text-secondary)]">
+                  <span className="sr-only">开放窗口</span>{q.openWindows}<span className="text-xs text-[var(--gov-text-muted)]"> 个</span>
+                </span>
+                <span className="text-sm text-[var(--gov-text-primary)]">
+                  <span className="sr-only">排队</span>
                   {q.waiting}<span className="text-xs font-sans text-[var(--gov-text-muted)]"> 人</span>
                 </span>
-                <span className={`w-[5.5rem] shrink-0 text-right text-xs tabular-nums ${level === 'red' ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-secondary)]'}`}>
+                <span className="text-[13px]" style={{ color: level ? LEVEL_COLOR[level] : 'var(--gov-text-secondary)' }}>
                   {waitLabel}
                 </span>
               </button>
@@ -92,7 +112,7 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
 
       <Card title={focusedQueue ? `窗口状态 · ${focusedQueue.type} · 开放 ${focusedQueue.openWindows} 个` : '窗口状态'}
         action={focusedQueue && <button type="button" className="gov-btn min-h-8 px-1 text-xs text-[var(--gov-link)] hover:underline"
-          onClick={() => setFocusBusiness(null)}>显示全部窗口</button>}
+          onClick={clearFocus}>显示全部窗口</button>}
         className="min-h-0 flex-[3.5]">
         <QueryState query={windowQuery}>
         <div id="window-grid" ref={grid} className="window-grid grid h-full grid-cols-4 gap-1.5 py-0.5">
@@ -110,8 +130,10 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
                   dimmed ? 'opacity-70 hover:opacity-100 focus:opacity-100' : focusBusiness ? 'ring-1 ring-inset ring-[var(--gov-focus)]' : ''
                 }`}
               >
-                <span className="font-mono text-[13px] tabular-nums text-[var(--gov-text-primary)]">{w.id}</span>
-                <span className="max-w-full truncate text-xs text-[var(--gov-text-secondary)]">{w.business}</span>
+                <span className="flex max-w-full items-baseline gap-1.5">
+                  <span className="font-mono text-base font-medium text-[var(--gov-text-primary)]">{w.id}</span>
+                  <span className="truncate text-xs text-[var(--gov-text-secondary)]">{w.business}</span>
+                </span>
                 <span className="text-xs" style={{ color: meta.color }}>
                   {meta.label}{w.status === 'busy' && w.elapsed != null ? ` ${w.elapsed} 分钟` : ''}
                 </span>
