@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as demo from '../src/api/mock/data.ts';
 import { parseSnapshot } from '../src/api/snapshot.ts';
-import { estimateWaitMinutes, queueLevel } from '../src/utils/alertEngine.ts';
+import { evaluateAlerts, estimateWaitMinutes, queueLevel } from '../src/utils/alertEngine.ts';
 
 function payload() {
   return { generatedAt: Date.now(), data: structuredClone({ ...demo }) };
@@ -24,4 +24,17 @@ test('暂停、离岗不计入开放窗口，外部报数必须与同一快照�
   value.data.windowMatrix.find(w => w.id === '13').status = 'paused';
   tax.openWindows = 0;
   assert.doesNotThrow(() => parseSnapshot(value));
+});
+
+test('以最近的未关闭工单识别设备预警', () => {
+  const device = { name: '评价器', type: '评价器', status: 'fault' };
+  const ticket = id => evaluateAlerts([], [], [device], [], [{ device: device.name, status: '处理中', id }])[0].key;
+  assert.notEqual(ticket('A'), ticket('B'));
+  const orders = [
+    { id: 'A', device: device.name, status: '已派单', time: '08:00:00' },
+    { id: 'B', device: device.name, status: '处理中', time: '11:00:00' },
+    { id: 'C', device: device.name, status: '已关闭', time: '12:00:00' },
+  ];
+  assert.equal(evaluateAlerts([], [], [device], [], orders)[0].key, ticket('B'));
+  assert.equal(evaluateAlerts([], [], [device], [], orders.reverse())[0].key, ticket('B'));
 });

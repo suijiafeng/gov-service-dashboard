@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fetchSnapshot, MAX_AGE_MS, type Snapshot } from '../api/snapshot';
 
 const endpoint = import.meta.env.VITE_DASHBOARD_SNAPSHOT_URL?.trim() ?? '';
@@ -9,13 +9,13 @@ export function SnapshotProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const latest = useRef(0);
   useEffect(() => {
     if (!endpoint) return;
     let mounted = true;
     let request: AbortController;
     let timer: number;
     let expiry: number;
-    let latest = 0;
     function fail(reason: string) {
       setSnapshot(null);
       setError(reason);
@@ -26,12 +26,12 @@ export function SnapshotProvider({ children }: { children: ReactNode }) {
       try {
         const next = await fetchSnapshot(endpoint, request.signal);
         if (!mounted) return;
-        if (next.generatedAt < latest) throw new Error('收到较早的快照');
-        latest = next.generatedAt;
+        if (next.generatedAt < latest.current) throw new Error('收到较早的快照');
+        latest.current = next.generatedAt;
         setSnapshot(next);
         setError('');
         clearTimeout(expiry);
-        expiry = window.setTimeout(() => fail('数据已超过 60 秒未更新'), latest + MAX_AGE_MS - Date.now());
+        expiry = window.setTimeout(() => fail('数据已超过 60 秒未更新'), next.generatedAt + MAX_AGE_MS - Date.now());
       } catch (e) {
         if (!mounted) return;
         clearTimeout(expiry);

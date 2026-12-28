@@ -7,6 +7,7 @@ import { Modal } from './Modal';
 import { ChartLegend } from './LeftPanel';
 import { EChart, areaSeries, axisTooltip, axisValueTooltip, barSeries, categoryAxis, chartGrid, valueAxis } from './EChart';
 import { QueryState } from './QueryState';
+import { currentDeviceOrder } from '../utils/alertEngine';
 import {
   useDailyServiceStats,
   useSiteData,
@@ -401,7 +402,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
                         {d.name} · {d.status === 'fault' ? '故障' : '离线'}{d.offlineMinutes != null ? ` ${d.offlineMinutes} 分钟` : ''}
                       </span>
                       <span className="shrink-0 text-[var(--gov-warning)]">
-                        {deviceStats.workOrders.find(w => w.device === d.name)?.status ?? '待派单'}
+                        {currentDeviceOrder(deviceStats.workOrders, d.name)?.status ?? '待派单'}
                       </span>
                     </div>
                   ))}

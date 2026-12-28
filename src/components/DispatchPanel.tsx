@@ -21,7 +21,7 @@ export function useAlerts() {
   const devices = useDeviceStats();
   const overdue = useOverdueItems();
   const alerts = useMemo(
-    () => evaluateAlerts(queues.data, windows.data, devices.data.devices, overdue.data),
+    () => evaluateAlerts(queues.data, windows.data, devices.data.devices, overdue.data, devices.data.workOrders),
     [queues.data, windows.data, devices.data, overdue.data],
   );
   return { alerts, ...combineQueries([queues, windows, devices, overdue]) };
@@ -43,7 +43,9 @@ export function DispatchPanel() {
   const windowQuery = useWindowMatrix();
   const windowDetailsQuery = useWindowDetails();
   const alertsState = useAlerts();
-  const queues = queueQuery.data;
+  const queues = useMemo(() => [...queueQuery.data].sort((a, b) =>
+    estimateWaitMinutes(b) - estimateWaitMinutes(a) || b.waiting - a.waiting
+  ), [queueQuery.data]);
   const windows = windowQuery.data;
   const windowDetails = windowDetailsQuery.data;
   const alerts: AlertItem[] = alertsState.alerts;
@@ -68,13 +70,28 @@ export function DispatchPanel() {
     });
   }, [alerts, alertsState.loading, alertsState.error]);
 
+  function markAcknowledged(key: string, value: boolean) {
+    setAcknowledged(prev => {
+      const next = new Set(prev);
+      if (value) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
   const maxWaiting = Math.max(...queues.map(q => q.waiting), 1);
   const pendingAlerts = alerts.filter(a => !acknowledged.has(a.key));
+  const [lastMarked, setLastMarked] = useState<string | null>(null);
+  const undo = alerts.find(a => a.key === lastMarked && acknowledged.has(a.key));
+  const focusedQueue = queues.find(q => q.type === focusBusiness);
+  useEffect(() => {
+    if (focusBusiness && !focusedQueue && !queueQuery.loading) setFocusBusiness(null);
+  }, [focusBusiness, focusedQueue, queueQuery.loading]);
 
   return (
     <div className="side-panel flex h-full w-[28%] min-w-0 flex-col gap-3 pr-2">
 
-      <Card title="业务队列" className="min-h-0 flex-[3]">
+      <Card title="业务队列" action={<span className="text-xs text-[var(--gov-text-muted)]">按预计等待时间排序</span>} className="min-h-0 flex-[3]">
         <QueryState query={queueQuery}>
         <div className="flex h-full flex-col justify-between gap-1.5 py-0.5">
           {queues.map(q => {
@@ -117,7 +134,10 @@ export function DispatchPanel() {
         </QueryState>
       </Card>
 
-      <Card title={focusBusiness ? `窗口状态 · ${focusBusiness}` : '窗口状态'} className="min-h-0 flex-[3.5]">
+      <Card title={focusedQueue ? `窗口状态 · ${focusedQueue.type} · 开放 ${focusedQueue.openWindows} 个` : '窗口状态'}
+        action={focusedQueue && <button type="button" className="gov-btn min-h-8 px-1 text-xs text-[var(--gov-link)] hover:underline"
+          onClick={() => setFocusBusiness(null)}>显示全部窗口</button>}
+        className="min-h-0 flex-[3.5]">
         <QueryState query={windowQuery}>
         <div className="window-grid grid h-full grid-cols-4 gap-1.5 py-0.5">
           {windows.map(w => {
@@ -130,7 +150,7 @@ export function DispatchPanel() {
                 onClick={() => setSelectedWindow(w.id)}
                 title="查看窗口详情"
                 className={`gov-btn flex min-w-0 flex-col items-center justify-center rounded-md border px-1 py-1 text-center ${
-                  dimmed ? 'opacity-30' : ''
+                  dimmed ? 'opacity-70 hover:opacity-100 focus:opacity-100' : ''
                 }`}
                 style={{ backgroundColor: meta.bg, borderColor: meta.color }}
               >
@@ -146,7 +166,13 @@ export function DispatchPanel() {
         </QueryState>
       </Card>
 
-      <Card title={alertsState.loading ? '预警处置' : alertsState.error ? '预警处置' : `预警处置 · 待处理 ${pendingAlerts.length}`} className="min-h-0 flex-[3.5]">
+      <Card title={alertsState.loading ? '预警处置' : alertsState.error ? '预警处置' : `预警处置 · 待处理 ${pendingAlerts.length}`}
+        action={undo && !alertsState.loading && !alertsState.error && (
+          <button className="gov-btn min-h-8 text-xs text-[var(--gov-link)] hover:underline"
+            type="button" title={undo.message} aria-label={`撤销知悉，${undo.message}`}
+            onClick={() => { markAcknowledged(undo.key, false); setLastMarked(null); }}>撤销上次知悉</button>
+        )}
+        className="min-h-0 flex-[3.5]">
         <QueryState query={alertsState} ignoreEmpty>
         <div className="custom-scrollbar h-full space-y-2 overflow-y-auto pr-1">
           {pendingAlerts.length === 0 && (
@@ -165,10 +191,11 @@ export function DispatchPanel() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setAcknowledged(prev => new Set(prev).add(a.key))}
+                  onClick={() => { markAcknowledged(a.key, true); setLastMarked(a.key); }}
+                  aria-label={`标记已知悉，${a.message}`}
                   className="gov-btn ml-1 min-h-9 shrink-0 rounded-md border border-[color:var(--gov-border-strong)] px-1.5 py-0.5 text-xs text-[var(--gov-text-secondary)] hover:bg-[rgba(120,175,235,0.16)] hover:text-[var(--gov-text-primary)]"
                 >
-                  确认处理
+                  标记已知悉
                 </button>
               </div>
               {a.suggestion && (

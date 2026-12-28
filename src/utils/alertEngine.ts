@@ -64,11 +64,23 @@ export function queueLevel(q: QueueItem): AlertLevel | null {
   return null;
 }
 
+type DeviceOrder = { id: string; device: string; status: string; time?: string };
+
+export function currentDeviceOrder(orders: DeviceOrder[], device: string) {
+  let current: DeviceOrder | undefined;
+  for (const order of orders) {
+    if (order.device !== device || ['已完成', '已关闭', '已取消', '已结单'].includes(order.status)) continue;
+    if (!current || (order.time ?? '') > (current.time ?? '')) current = order;
+  }
+  return current;
+}
+
 export function evaluateAlerts(
   queues: QueueItem[],
   windows: WindowItem[],
   devices: DeviceItem[],
   overdue: OverdueItem[],
+  workOrders: DeviceOrder[] = [],
 ): AlertItem[] {
   const alerts: AlertItem[] = [];
 
@@ -97,12 +109,14 @@ export function evaluateAlerts(
 
   for (const d of devices) {
     if (d.status === 'online') continue;
+    const order = currentDeviceOrder(workOrders, d.name);
+    const level = d.status === 'fault' || (d.offlineMinutes ?? 0) > 30 ? 'red' : 'yellow';
     alerts.push({
-      key: `device-${d.name}`,
-      level: d.status === 'fault' || (d.offlineMinutes ?? 0) > 30 ? 'red' : 'yellow',
+      key: `device-${d.name}-${d.status}-${level}-${order?.id ?? ''}`,
+      level,
       source: '设备',
       message: `${d.name} ${d.status === 'fault' ? '故障' : '离线'}${d.offlineMinutes ? ` ${d.offlineMinutes} 分钟` : ''}`,
-      suggestion: '已生成运维工单',
+      suggestion: order ? `运维工单${order.status}` : undefined,
     });
   }
 
