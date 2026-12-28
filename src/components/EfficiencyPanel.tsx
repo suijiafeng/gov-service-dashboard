@@ -1,10 +1,11 @@
 import { useState } from 'react';
+import { useSnapshot } from '../hooks/SnapshotProvider';
 import { Card } from './Card';
 import { Modal } from './Modal';
 import { ChartLegend } from './LeftPanel';
 import { QueryState } from './QueryState';
 import { EChart, axisTooltip, barSeries, categoryAxis, chartGrid, valueAxis } from './EChart';
-import { useEfficiencyStats, useOverdueItems, useSatisfactionStats, useStaffPerformance } from '../hooks/useData';
+import { useEfficiencyStats, type useOverdueItems, useSatisfactionStats, useStaffPerformance } from '../hooks/useData';
 import { useNarrowChart } from '../hooks/usePhoneLayout';
 import { theme } from '../theme';
 
@@ -20,9 +21,15 @@ function KpiTile({ label, value, unit, warn }: { label: string; value: string; u
   );
 }
 
-export function EfficiencyPanel() {
+interface EfficiencyPanelProps {
+  overdueQuery: ReturnType<typeof useOverdueItems>;
+  selectedOverdue: string | null;
+  setSelectedOverdue: (id: string | null) => void;
+}
+
+export function EfficiencyPanel({ overdueQuery, selectedOverdue, setSelectedOverdue }: EfficiencyPanelProps) {
+  const source = useSnapshot();
   const efficiencyQuery = useEfficiencyStats();
-  const overdueQuery = useOverdueItems();
   const satisfactionQuery = useSatisfactionStats();
   const staffQuery = useStaffPerformance();
   const narrow = useNarrowChart();
@@ -30,7 +37,6 @@ export function EfficiencyPanel() {
   const overdue = overdueQuery.data;
   const satisfaction = satisfactionQuery.data;
   const staff = staffQuery.data;
-  const [selectedOverdue, setSelectedOverdue] = useState<string | null>(null);
   const [urged, setUrged] = useState<Set<string>>(new Set());
 
   const totalReviews =
@@ -63,15 +69,15 @@ export function EfficiencyPanel() {
               title="查看办件详情"
               className="gov-btn flex w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-[rgba(120,175,235,0.08)]"
             >
-              <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="flex w-full min-w-0 items-center justify-between gap-2">
                 <span className="min-w-0 truncate text-[13px] text-[var(--gov-text-primary)]">{o.item}</span>
                 <span className={`shrink-0 text-xs tabular-nums ${o.level === 'overdue' ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-warning)]'}`}>
                   {o.deadlineText}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center justify-between gap-2 text-xs text-[var(--gov-text-muted)]">
+              <div className="mt-0.5 flex w-full items-center justify-between gap-2 text-xs text-[var(--gov-text-muted)]">
                 <span className="truncate font-mono tabular-nums">{o.id}</span>
-                <span className="shrink-0">{o.window}</span>
+                <span className="shrink-0">{urged.has(o.id) ? `已督办 · ${o.window}` : o.window}</span>
               </div>
             </button>
           ))}
@@ -142,9 +148,9 @@ export function EfficiencyPanel() {
             yAxis: [
               valueAxis(),
               valueAxis({
-                scale: true,
-                min: 90,
+                min: 0,
                 max: 100,
+                splitNumber: 4,
                 position: 'right',
                 splitLine: { show: false },
               }),
@@ -199,7 +205,7 @@ export function EfficiencyPanel() {
                 <dd className="min-w-0 text-right text-[var(--gov-danger)]">{o.delayReason}</dd>
               </div>
             </dl>
-            <button
+            {!source && <button
               type="button"
               onClick={() => setUrged(prev => new Set(prev).add(o.id))}
               disabled={sent}
@@ -209,8 +215,8 @@ export function EfficiencyPanel() {
                   : 'border-[var(--gov-danger)] text-[var(--gov-danger)] hover:bg-[rgba(242,101,92,0.16)]'
               }`}
             >
-              {sent ? '督办通知已发送至责任科室' : '发送督办通知'}
-            </button>
+              {sent ? '已记录督办（模拟）' : '模拟发送督办通知'}
+            </button>}
             </QueryState>
           </Modal>
         );

@@ -1,57 +1,30 @@
-import { useState, useEffect, useRef } from 'react';
-import { AlertTriangle, MonitorCog, Presentation } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { MonitorCog, Presentation } from 'lucide-react';
+import { useSnapshot } from '../hooks/SnapshotProvider';
 import { useAnnouncement } from '../hooks/useData';
-import { useAlerts } from './DispatchPanel';
+import type { AlertState } from '../hooks/useAlerts';
+import { estimateWaitMinutes } from '../utils/alertEngine';
 import type { DashboardMode } from '../App';
 
 interface HeaderProps {
   mode: DashboardMode;
+  alerts: AlertState;
   onToggleMode: () => void;
 }
 
 const WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
-
-function TickerLine({ text, className }: { text: string; className: string }) {
-  const outerRef = useRef<HTMLDivElement>(null);
-  const measureRef = useRef<HTMLSpanElement>(null);
-  const [overflows, setOverflows] = useState(false);
-
-  useEffect(() => {
-    const outer = outerRef.current;
-    const measure = measureRef.current;
-    if (!outer || !measure) return;
-    const update = () => setOverflows(measure.scrollWidth > outer.clientWidth + 1);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(outer);
-    return () => observer.disconnect();
-  }, [text]);
-
-  return (
-    <div ref={outerRef} className="relative min-w-0 flex-1 overflow-hidden whitespace-nowrap">
-      <span ref={measureRef} className={`invisible absolute text-[13px] ${className}`}>{text}</span>
-      {overflows ? (
-        <div className={`animate-marquee flex w-max text-[13px] ${className}`}>
-          <span className="pr-16">{text}</span>
-          <span className="pr-16">{text}</span>
-        </div>
-      ) : (
-        <span className={`text-[13px] ${className}`}>{text}</span>
-      )}
-    </div>
-  );
-}
 
 function formatClock(date: Date) {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-export function Header({ mode, onToggleMode }: HeaderProps) {
+export function Header({ mode, alerts, onToggleMode }: HeaderProps) {
   const [time, setTime] = useState(new Date());
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const source = useSnapshot();
   const announcement = useAnnouncement();
-  const alertsState = useAlerts();
+  const [fullscreenError, setFullscreenError] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 1000);
@@ -65,45 +38,21 @@ export function Header({ mode, onToggleMode }: HeaderProps) {
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else {
-      document.documentElement.requestFullscreen().catch(() => {});
+  const toggleFullscreen = async () => {
+    try {
+      setFullscreenError(false);
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      setFullscreenError(true);
     }
   };
 
-  const hasRedAlert = alertsState.alerts.some(a => a.level === 'red');
-  let tickerText = announcement.data;
-  let tickerClass = 'text-[#81d4fa]';
-  let showAlertIcon = false;
-  let showRetry = false;
-  let retry = announcement.retry;
-
-  if (mode === 'dispatch') {
-    showAlertIcon = true;
-    retry = alertsState.retry;
-    if (alertsState.loading) {
-      tickerText = '告警数据加载中';
-    } else if (alertsState.error) {
-      tickerText = '告警数据加载失败';
-      tickerClass = 'text-[#e8a19a]';
-      showRetry = true;
-    } else if (alertsState.alerts.length > 0) {
-      tickerText = alertsState.alerts.map(a => `【${a.source}】${a.message}`).join('    ');
-      tickerClass = hasRedAlert ? 'text-[#e8a19a]' : 'text-[#81d4fa]';
-    } else {
-      tickerText = '当前无待处理预警，大厅运行平稳';
-    }
-  } else if (announcement.loading) {
-    tickerText = '公告加载中';
-  } else if (announcement.error) {
-    tickerText = '公告加载失败';
-    tickerClass = 'text-[#e8a19a]';
-    showRetry = true;
-  } else if (announcement.empty) {
-    tickerText = '暂无公告';
-  }
+  const dispatch = mode === 'dispatch';
+  const query = dispatch ? alerts : announcement;
+  const first = alerts.queues.find(q => q.waiting > 0);
+  const longest = first && estimateWaitMinutes(first);
+  const urgent = alerts.pending.filter(a => a.level === 'red').length;
 
   return (
     <header className="flex flex-col gap-2 border-b border-[color:var(--gov-border)] px-3 py-2.5 min-[1101px]:px-5">
@@ -117,7 +66,11 @@ export function Header({ mode, onToggleMode }: HeaderProps) {
             {mode === 'dispatch' ? '政务服务大厅运营指挥平台' : '政务服务大厅综合监控平台'}
           </h1>
           <p className="mt-0.5 text-[13px] leading-snug tracking-normal text-[var(--gov-text-muted)] min-[1101px]:truncate">
-            杭州市政务服务中心 · 市民中心主厅
+            杭州市政务服务中心 · 市民中心主厅 · {source
+              ? <time className="whitespace-nowrap" dateTime={new Date(source.generatedAt).toISOString()}>
+                  更新于 {formatClock(new Date(source.generatedAt)).slice(-8)}
+                </time>
+              : '模拟数据'}
           </p>
         </div>
 
@@ -126,12 +79,12 @@ export function Header({ mode, onToggleMode }: HeaderProps) {
             type="button"
             onClick={onToggleMode}
             className="gov-btn inline-flex items-center gap-1.5 rounded-md border border-[#2563a8] bg-[rgba(12,35,68,0.85)] px-2.5 py-1 text-[13px] text-[#81d4fa] hover:border-[#4fc3f7] hover:text-white"
-            title="切换调度 / 汇报模式"
+            aria-label={dispatch ? '切换到汇报模式' : '切换到调度模式'}
           >
             {mode === 'dispatch'
               ? <Presentation size={16} strokeWidth={1.75} />
               : <MonitorCog size={16} strokeWidth={1.75} />}
-            <span>{mode === 'dispatch' ? '汇报模式' : '调度模式'}</span>
+            <span>{mode === 'dispatch' ? '切换到汇报模式' : '切换到调度模式'}</span>
           </button>
           <div className="text-right leading-tight">
             <div className="font-mono text-[13px] tabular-nums text-[#64b5f6]">{formatClock(time)}</div>
@@ -140,26 +93,24 @@ export function Header({ mode, onToggleMode }: HeaderProps) {
         </div>
       </div>
 
-      <div className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1 ${mode === 'dispatch' && hasRedAlert ? 'bg-[rgba(242,101,92,0.16)]' : 'bg-[rgba(12,35,68,0.55)]'}`}>
-        {showAlertIcon ? (
-          <AlertTriangle size={16} strokeWidth={1.75} className={`shrink-0 ${hasRedAlert ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-gold)]'}`} />
-        ) : (
-          <span className="shrink-0 text-xs text-[var(--gov-text-muted)]">公告</span>
-        )}
-        {showRetry ? (
-          <div className={`flex min-w-0 flex-1 items-center gap-2 text-[13px] ${tickerClass}`}>
-            <span className="truncate">{tickerText}</span>
-            <button
-              type="button"
-              onClick={retry}
-              className="gov-btn shrink-0 rounded-md border border-current px-1.5 py-0.5 text-xs"
-            >
-              重试
-            </button>
-          </div>
-        ) : (
-          <TickerLine text={tickerText} className={tickerClass} />
-        )}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px] tabular-nums">
+        {query.loading ? (
+          <span role="status">{dispatch ? '正在读取大厅数据' : '正在读取公告'}</span>
+        ) : query.error ? (
+          <button type="button" className="gov-btn text-[var(--gov-danger)]" onClick={query.retry}>
+            {dispatch ? '重新加载大厅数据' : '重新加载公告'}
+          </button>
+        ) : dispatch ? (
+          <>
+            <span>排队 {alerts.queues.reduce((total, q) => total + q.waiting, 0)} 人</span>
+            {first && <span>{first.type} · {Number.isFinite(longest) ? `预计等待最长，约 ${longest} 分钟` : '暂无开放窗口'}</span>}
+            <span>空闲窗口 {alerts.windowQuery.data.filter(w => w.status === 'idle').length} 个</span>
+            <span role="status">待确认预警 {alerts.pending.length} 条
+              {urgent > 0 && <span className="text-[var(--gov-danger)]">（紧急 {urgent} 条）</span>}
+            </span>
+          </>
+        ) : <span>{announcement.data || '暂无公告'}</span>}
+        {fullscreenError && <span role="alert">无法切换全屏，请检查浏览器设置</span>}
       </div>
     </header>
   );

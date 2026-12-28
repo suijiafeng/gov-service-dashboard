@@ -1,125 +1,81 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Card } from './Card';
 import { Modal } from './Modal';
 import { QueryState } from './QueryState';
-import { combineQueries, useQueueData, useWindowMatrix, useDeviceStats, useOverdueItems, useWindowDetails } from '../hooks/useData';
-import { estimateWaitMinutes, queueLevel, evaluateAlerts, AlertItem } from '../utils/alertEngine';
-import { theme } from '../theme';
+import type { AlertState } from '../hooks/useAlerts';
+import { diversionAdvice, estimateWaitMinutes, queueLevel, QUEUE_THRESHOLDS } from '../utils/alertEngine';
 
 const STATUS_META = {
-  busy: { label: '服务中', color: '#55a6e8', bg: 'rgba(46,123,209,0.55)' },
-  idle: { label: '空闲', color: '#43cf8c', bg: 'rgba(67,207,140,0.25)' },
-  paused: { label: '暂停', color: '#f0b95a', bg: 'rgba(240,185,90,0.26)' },
-  away: { label: '离席', color: '#f2655c', bg: 'rgba(242,101,92,0.25)' },
-} as const;
+  busy: { label: '办理中', color: 'var(--gov-text-secondary)' },
+  idle: { label: '空闲', color: 'var(--gov-success)' },
+  paused: { label: '暂停', color: 'var(--gov-warning)' },
+  away: { label: '离席', color: 'var(--gov-warning)' },
+};
 
-const LEVEL_COLOR = { red: 'var(--gov-danger)', yellow: 'var(--gov-warning)' } as const;
+const LEVEL_COLOR = { red: 'var(--gov-danger)', yellow: 'var(--gov-warning)' };
 
-export function useAlerts() {
-  const queues = useQueueData();
-  const windows = useWindowMatrix();
-  const devices = useDeviceStats();
-  const overdue = useOverdueItems();
-  const alerts = useMemo(
-    () => evaluateAlerts(queues.data, windows.data, devices.data.devices, overdue.data, devices.data.workOrders),
-    [queues.data, windows.data, devices.data, overdue.data],
-  );
-  return { alerts, ...combineQueries([queues, windows, devices, overdue]) };
+interface DispatchPanelProps {
+  alerts: AlertState;
+  onOpenOverdue: (id: string) => void;
 }
 
-const ACKNOWLEDGED_KEY = 'gov-dashboard:acknowledged-alerts:v1';
-
-function readAcknowledged(): Set<string> {
-  try {
-    const entries: unknown = JSON.parse(sessionStorage.getItem(ACKNOWLEDGED_KEY) ?? '[]');
-    return new Set(Array.isArray(entries) ? entries.filter((key): key is string => typeof key === 'string') : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function DispatchPanel() {
-  const queueQuery = useQueueData();
-  const windowQuery = useWindowMatrix();
-  const windowDetailsQuery = useWindowDetails();
-  const alertsState = useAlerts();
-  const queues = useMemo(() => [...queueQuery.data].sort((a, b) =>
-    estimateWaitMinutes(b) - estimateWaitMinutes(a) || b.waiting - a.waiting
-  ), [queueQuery.data]);
+export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
+  const { queues, queueQuery, windowQuery, windowDetailsQuery, pending, reviewed, markAcknowledged } = alerts;
   const windows = windowQuery.data;
   const windowDetails = windowDetailsQuery.data;
-  const alerts: AlertItem[] = alertsState.alerts;
-  const [acknowledged, setAcknowledged] = useState(readAcknowledged);
   const [selectedWindow, setSelectedWindow] = useState<string | null>(null);
   const [focusBusiness, setFocusBusiness] = useState<string | null>(null);
-
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(ACKNOWLEDGED_KEY, JSON.stringify([...acknowledged]));
-    } catch {
-      // 存储不可用时，本次打开页面仍保留已处理状态。
-    }
-  }, [acknowledged]);
-
-  useEffect(() => {
-    if (alertsState.loading || alertsState.error) return;
-    const active = new Set(alerts.map(a => a.key));
-    setAcknowledged(previous => {
-      const retained = [...previous].filter(key => !key.startsWith('queue-') || active.has(key));
-      return retained.length === previous.size ? previous : new Set(retained);
-    });
-  }, [alerts, alertsState.loading, alertsState.error]);
-
-  function markAcknowledged(key: string, value: boolean) {
-    setAcknowledged(prev => {
-      const next = new Set(prev);
-      if (value) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  }
-
-  const maxWaiting = Math.max(...queues.map(q => q.waiting), 1);
-  const pendingAlerts = alerts.filter(a => !acknowledged.has(a.key));
+  const [showReviewed, setShowReviewed] = useState(false);
   const [lastMarked, setLastMarked] = useState<string | null>(null);
-  const undo = alerts.find(a => a.key === lastMarked && acknowledged.has(a.key));
+  const undo = reviewed.find(a => a.key === lastMarked);
   const focusedQueue = queues.find(q => q.type === focusBusiness);
   useEffect(() => {
     if (focusBusiness && !focusedQueue && !queueQuery.loading) setFocusBusiness(null);
   }, [focusBusiness, focusedQueue, queueQuery.loading]);
+  const grid = useRef<HTMLDivElement>(null);
+  const visibleAlerts = showReviewed ? reviewed : pending;
+  const longestWait = Math.max(...queues.map(estimateWaitMinutes).filter(Number.isFinite), 1);
+
+  function showWindows(business: string) {
+    setFocusBusiness(business);
+    grid.current?.scrollIntoView({ block: 'nearest' });
+    grid.current?.querySelector<HTMLButtonElement>(`[data-business="${CSS.escape(business)}"]`)?.focus({ preventScroll: true });
+  }
 
   return (
     <div className="side-panel flex h-full w-[28%] min-w-0 flex-col gap-3 pr-2">
 
       <Card title="业务队列" action={<span className="text-xs text-[var(--gov-text-muted)]">按预计等待时间排序</span>} className="min-h-0 flex-[3]">
         <QueryState query={queueQuery}>
-        <div className="flex h-full flex-col justify-between gap-1.5 py-0.5">
+        <div className="custom-scrollbar flex h-full flex-col justify-between gap-1 overflow-y-auto">
           {queues.map(q => {
             const wait = estimateWaitMinutes(q);
             const level = queueLevel(q);
-            const barColor = level === 'red' ? '#f2655c' : level === 'yellow' ? '#f0b95a' : '#55a6e8';
-            const waitLabel = Number.isFinite(wait) ? `约 ${wait} 分钟` : '暂无开放窗口';
+            const barColor = level ? LEVEL_COLOR[level] : 'var(--gov-blue-light)';
+            const waitLabel = !q.openWindows ? '暂无开放窗口' : !q.waiting ? '无需等待' : `约 ${wait} 分钟`;
             return (
               <button
                 key={q.type}
                 type="button"
                 onClick={() => setFocusBusiness(f => (f === q.type ? null : q.type))}
-                title="点击后只高亮该业务的窗口，再点一次恢复"
-                className={`gov-btn flex items-center gap-2 rounded-md px-1.5 py-0.5 text-left ${
+                aria-pressed={focusBusiness === q.type}
+                aria-controls="window-grid"
+                title={focusBusiness === q.type ? '显示全部窗口' : `高亮${q.type}窗口`}
+                className={`gov-btn flex min-h-7 items-center gap-2 rounded-md px-1.5 py-0.5 text-left max-[1100px]:min-h-10 ${
                   focusBusiness === q.type ? 'bg-[rgba(120,175,235,0.16)]' : 'hover:bg-[rgba(120,175,235,0.08)]'
                 }`}
               >
                 <span className={`w-[4.5rem] shrink-0 truncate text-[13px] ${focusBusiness === q.type ? 'text-[var(--gov-link)]' : 'text-[var(--gov-text-secondary)]'}`}>{q.type}</span>
-                <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-sm bg-[rgba(120,175,235,0.16)]">
+                <div aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-sm bg-[rgba(120,175,235,0.16)]">
                   <div
-                    className="h-full rounded-sm transition-[width] duration-150 ease-out"
-                    style={{ width: `${(q.waiting / maxWaiting) * 100}%`, backgroundColor: barColor }}
+                    className="h-full rounded-sm"
+                    style={{ width: Number.isFinite(wait) ? `${(wait / longestWait) * 100}%` : '0%', backgroundColor: barColor }}
                   />
                 </div>
                 <span className="w-12 shrink-0 text-right font-mono text-sm tabular-nums text-[var(--gov-text-primary)]">
                   {q.waiting}<span className="text-xs font-sans text-[var(--gov-text-muted)]"> 人</span>
                 </span>
-                <span className={`w-[5.5rem] shrink-0 text-right text-xs tabular-nums ${level === 'red' ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-muted)]'}`}>
+                <span className={`w-[5.5rem] shrink-0 text-right text-xs tabular-nums ${level === 'red' ? 'text-[var(--gov-danger)]' : 'text-[var(--gov-text-secondary)]'}`}>
                   {waitLabel}
                 </span>
               </button>
@@ -127,8 +83,8 @@ export function DispatchPanel() {
           })}
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 pt-1 text-xs text-[var(--gov-text-muted)]">
             <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#55a6e8]" />正常</span>
-            <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: theme.warning }} />超过 20 人或 30 分钟</span>
-            <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: theme.danger }} />超过 35 人或 45 分钟</span>
+            <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: LEVEL_COLOR.yellow }} />超过 {QUEUE_THRESHOLDS.yellowWaiting} 人或 {QUEUE_THRESHOLDS.yellowMinutes} 分钟</span>
+            <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: LEVEL_COLOR.red }} />超过 {QUEUE_THRESHOLDS.redWaiting} 人或 {QUEUE_THRESHOLDS.redMinutes} 分钟</span>
           </div>
         </div>
         </QueryState>
@@ -139,7 +95,7 @@ export function DispatchPanel() {
           onClick={() => setFocusBusiness(null)}>显示全部窗口</button>}
         className="min-h-0 flex-[3.5]">
         <QueryState query={windowQuery}>
-        <div className="window-grid grid h-full grid-cols-4 gap-1.5 py-0.5">
+        <div id="window-grid" ref={grid} className="window-grid grid h-full grid-cols-4 gap-1.5 py-0.5">
           {windows.map(w => {
             const meta = STATUS_META[w.status];
             const dimmed = Boolean(focusBusiness && w.business !== focusBusiness);
@@ -148,11 +104,11 @@ export function DispatchPanel() {
                 key={w.id}
                 type="button"
                 onClick={() => setSelectedWindow(w.id)}
-                title="查看窗口详情"
-                className={`gov-btn flex min-w-0 flex-col items-center justify-center rounded-md border px-1 py-1 text-center ${
-                  dimmed ? 'opacity-70 hover:opacity-100 focus:opacity-100' : ''
+                data-business={w.business}
+                title={`查看 ${w.id} 号窗口详情`}
+                className={`gov-btn flex min-w-0 flex-col items-center justify-center rounded-md bg-[#183452] px-1 py-1 text-center hover:bg-[#24496e] ${
+                  dimmed ? 'opacity-70 hover:opacity-100 focus:opacity-100' : focusBusiness ? 'ring-1 ring-inset ring-[var(--gov-focus)]' : ''
                 }`}
-                style={{ backgroundColor: meta.bg, borderColor: meta.color }}
               >
                 <span className="font-mono text-[13px] tabular-nums text-[var(--gov-text-primary)]">{w.id}</span>
                 <span className="max-w-full truncate text-xs text-[var(--gov-text-secondary)]">{w.business}</span>
@@ -166,44 +122,67 @@ export function DispatchPanel() {
         </QueryState>
       </Card>
 
-      <Card title={alertsState.loading ? '预警处置' : alertsState.error ? '预警处置' : `预警处置 · 待处理 ${pendingAlerts.length}`}
-        action={undo && !alertsState.loading && !alertsState.error && (
-          <button className="gov-btn min-h-8 text-xs text-[var(--gov-link)] hover:underline"
-            type="button" title={undo.message} aria-label={`撤销知悉，${undo.message}`}
-            onClick={() => { markAcknowledged(undo.key, false); setLastMarked(null); }}>撤销上次知悉</button>
-        )}
-        className="min-h-0 flex-[3.5]">
-        <QueryState query={alertsState} ignoreEmpty>
-        <div className="custom-scrollbar h-full space-y-2 overflow-y-auto pr-1">
-          {pendingAlerts.length === 0 && (
-            <div className="flex h-full items-center justify-center text-[13px] text-[var(--gov-text-muted)]">
-              当前无待处理预警，大厅运行平稳
-            </div>
-          )}
-          {pendingAlerts.map(a => (
-            <div key={a.key} className="rounded-md bg-[rgba(12,35,68,0.55)] px-2 py-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 text-xs font-medium" style={{ color: LEVEL_COLOR[a.level] }}>
-                    {a.source}
-                  </span>
-                  <span className="truncate text-[13px] text-[var(--gov-text-primary)]">{a.message}</span>
-                </div>
+      <Card title="预警" className="min-h-0 flex-[3.5]">
+        <QueryState query={alerts} ignoreEmpty>
+          <div className="flex h-full flex-col">
+            <div className="flex items-center gap-4 text-[13px] tabular-nums">
+              {[false, true].map(reviewedTab => (
                 <button
+                  key={String(reviewedTab)}
                   type="button"
-                  onClick={() => { markAcknowledged(a.key, true); setLastMarked(a.key); }}
-                  aria-label={`标记已知悉，${a.message}`}
-                  className="gov-btn ml-1 min-h-9 shrink-0 rounded-md border border-[color:var(--gov-border-strong)] px-1.5 py-0.5 text-xs text-[var(--gov-text-secondary)] hover:bg-[rgba(120,175,235,0.16)] hover:text-[var(--gov-text-primary)]"
+                  aria-pressed={showReviewed === reviewedTab}
+                  className="gov-btn min-h-8 border-b-2 border-transparent text-[var(--gov-text-muted)] aria-pressed:border-[var(--gov-link)] aria-pressed:text-[var(--gov-text-primary)]"
+                  onClick={() => { setShowReviewed(reviewedTab); setLastMarked(null); }}
                 >
-                  标记已知悉
+                  {reviewedTab ? `已知悉 ${reviewed.length}` : `待确认 ${pending.length}`}
                 </button>
-              </div>
-              {a.suggestion && (
-                <p className="mt-1 text-xs leading-snug text-[var(--gov-warning)]">{a.suggestion}</p>
+              ))}
+              {undo && !showReviewed && (
+                <button className="gov-btn ml-auto min-h-8 text-xs text-[var(--gov-link)] hover:underline"
+                  type="button" title={undo.message} aria-label={`撤销知悉，${undo.message}`}
+                  onClick={() => { markAcknowledged(undo.key, false); setLastMarked(null); }}>撤销上次知悉</button>
               )}
             </div>
-          ))}
-        </div>
+            <div key={String(showReviewed)} className="custom-scrollbar min-h-0 flex-1 divide-y divide-[color:var(--gov-border)] overflow-y-auto">
+              {visibleAlerts.length === 0 && (
+                <p className="py-4 text-center text-[13px] text-[var(--gov-text-muted)]">
+                  {showReviewed ? '暂无已知悉的预警' : '暂无待确认的预警'}
+                </p>
+              )}
+              {visibleAlerts.map(a => {
+                const { business, overdueId } = a;
+                const open = business ? () => showWindows(business) : overdueId ? () => onOpenOverdue(overdueId) : null;
+                const content = (
+                  <>
+                    <span className="mr-2 text-xs" style={{ color: showReviewed ? 'var(--gov-text-muted)' : LEVEL_COLOR[a.level] }}>{a.source}</span>
+                    {a.message}
+                    {open && <span className="ml-2 whitespace-nowrap text-xs text-[var(--gov-link)]">{business ? '查看窗口' : '查看办件'}</span>}
+                    {a.suggestion && <span className="mt-1 block text-xs text-[var(--gov-text-muted)]">{a.suggestion}</span>}
+                  </>
+                );
+                return (
+                  <div key={a.key} className="flex items-center gap-2 py-1 pr-1 text-[13px]">
+                    {open ? (
+                      <button type="button" className="gov-btn min-h-9 flex-1 rounded px-1 py-1 text-left hover:bg-[#183452]" onClick={open}>
+                        {content}
+                      </button>
+                    ) : <div className="flex-1 px-1 py-1">{content}</div>}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        markAcknowledged(a.key, !showReviewed);
+                        setLastMarked(showReviewed ? null : a.key);
+                      }}
+                      aria-label={`${showReviewed ? '恢复待确认' : '标记已知悉'}，${a.message}`}
+                      className="gov-btn min-h-9 shrink-0 rounded-md border border-[color:var(--gov-border)] px-2 text-xs hover:bg-[#24496e]"
+                    >
+                      {showReviewed ? '恢复待确认' : '标记已知悉'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </QueryState>
       </Card>
 
@@ -223,7 +202,7 @@ export function DispatchPanel() {
               <div className="py-6 text-center text-[13px] text-[var(--gov-text-muted)]">暂无该窗口详情</div>
             ) : (
             <>
-            <div className="stat-grid-4 mb-3 grid grid-cols-3 gap-px overflow-hidden rounded-md bg-[color:var(--gov-border)]">
+            <div className="mb-3 grid grid-cols-3 gap-px overflow-hidden rounded-md bg-[color:var(--gov-border)]">
               {[
                 { label: '今日接待', value: d.todayServed.toLocaleString('zh-CN'), unit: '件' },
                 { label: '平均办理', value: String(d.avgMinutes), unit: '分钟' },
@@ -252,12 +231,12 @@ export function DispatchPanel() {
               )}
               <div className="flex justify-between gap-3">
                 <dt className="shrink-0 text-[var(--gov-text-muted)]">可受理业务</dt>
-                <dd className="min-w-0 text-right text-[var(--gov-text-primary)]">{d.authorizedBusinesses.join(' / ')}</dd>
+                <dd className="min-w-0 text-right text-[var(--gov-text-primary)]">{Array.from(new Set(d.authorizedBusinesses)).join(' / ')}</dd>
               </div>
             </dl>
             {w.status === 'busy' && (w.elapsed ?? 0) > 20 && (
               <p className="mt-3 text-[13px] leading-snug text-[var(--gov-warning)]">
-                该件办理已超过 20 分钟。如属复杂件，可引导后续市民到综合窗口分流。
+                {diversionAdvice(w.business, windows, windowDetails)}
               </p>
             )}
             </>

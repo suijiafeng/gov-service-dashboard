@@ -1,5 +1,3 @@
-// 告警规则引擎：根据队列 / 设备 / 承诺件状态计算预警，阈值可配置（各地考核口径不同）
-
 export interface QueueItem {
   type: string;
   waiting: number;
@@ -11,6 +9,11 @@ export interface WindowItem {
   id: string;
   business: string;
   status: 'busy' | 'idle' | 'paused' | 'away';
+}
+
+interface WindowAccess {
+  id: string;
+  authorizedBusinesses: string[];
 }
 
 export interface DeviceItem {
@@ -36,9 +39,10 @@ export interface AlertItem {
   source: '排队' | '设备' | '时效';
   message: string;
   suggestion?: string;
+  business?: string;
+  overdueId?: string;
 }
 
-// 阈值配置（对应《产品重构方案》第 7 节指标字典）
 export const QUEUE_THRESHOLDS = {
   yellowWaiting: 20,
   redWaiting: 35,
@@ -64,6 +68,15 @@ export function queueLevel(q: QueueItem): AlertLevel | null {
   return null;
 }
 
+export function diversionAdvice(business: string, windows: WindowItem[], access: WindowAccess[]) {
+  const idle = windows.filter(w => w.status === 'idle');
+  const grants = new Map(access.map(d => [d.id, d.authorizedBusinesses]));
+  const candidate = idle.find(w => grants.get(w.id)?.includes(business));
+  if (candidate) return `可联系空闲的 ${candidate.id} 号窗口分流`;
+  if (idle.some(w => !grants.has(w.id))) return '部分窗口的授权信息暂不可用，请先核实可受理业务';
+  return '暂无可受理该业务的空闲窗口';
+}
+
 type DeviceOrder = { id: string; device: string; status: string; time?: string };
 
 export function currentDeviceOrder(orders: DeviceOrder[], device: string) {
@@ -80,30 +93,23 @@ export function evaluateAlerts(
   windows: WindowItem[],
   devices: DeviceItem[],
   overdue: OverdueItem[],
+  access: WindowAccess[] = [],
   workOrders: DeviceOrder[] = [],
 ): AlertItem[] {
   const alerts: AlertItem[] = [];
-
-  const idleWindows = windows.filter(w => w.status === 'idle');
 
   for (const q of queues) {
     const level = queueLevel(q);
     if (!level) continue;
     const wait = estimateWaitMinutes(q);
     const estimate = Number.isFinite(wait) ? `预计等待 ${wait} 分钟` : '暂无开放窗口';
-    let suggestion: string | undefined;
-    if (level === 'red') {
-      const candidate = idleWindows.find(w => w.business !== q.type);
-      suggestion = candidate
-        ? `建议将空闲的 ${candidate.id} 号窗（${candidate.business}）切换为「${q.type}」业务`
-        : `暂无空闲窗口，建议启用备用窗口或引导市民自助/网办`;
-    }
     alerts.push({
       key: `queue-${q.type}-${level}${q.openWindows === 0 ? '-closed' : ''}`,
       level,
       source: '排队',
-      message: `「${q.type}」积压 ${q.waiting} 人，${estimate}`,
-      suggestion,
+      business: q.type,
+      message: `${q.type} · ${q.waiting} 人排队，${estimate}`,
+      suggestion: level === 'red' ? diversionAdvice(q.type, windows, access) : undefined,
     });
   }
 
@@ -126,8 +132,8 @@ export function evaluateAlerts(
       key: `overdue-${o.id}`,
       level: 'red',
       source: '时效',
-      message: `承诺件「${o.item}」已超期（${o.window}）`,
-      suggestion: '请立即督办责任窗口',
+      overdueId: o.id,
+      message: `${o.item} · ${o.deadlineText}（${o.window}）`,
     });
   }
 

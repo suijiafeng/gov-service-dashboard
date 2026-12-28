@@ -13,7 +13,7 @@ import {
   useSiteData,
   useResidenceDistribution,
   useDiversionStats,
-  useDeviceStats,
+  type useDeviceStats,
   usePerformanceTrend,
   useSiteDetails,
 } from '../hooks/useData';
@@ -22,8 +22,6 @@ import type { DashboardMode } from '../App';
 import { theme } from '../theme';
 
 const hangzhouMapData = HZJson as Parameters<typeof echarts.registerMap>[1];
-
-const MAIN_HALL: [number, number] = [120.2115, 30.2465];
 
 const SITE_STATUS_META = {
   normal: { label: '正常', color: '#43cf8c' },
@@ -41,7 +39,7 @@ function deltaTone(favorable: boolean, flat: boolean) {
   return favorable ? 'var(--gov-success)' : 'var(--gov-danger)';
 }
 
-export function CenterPanel({ mode }: { mode: DashboardMode }) {
+export function CenterPanel({ mode, deviceQuery }: { mode: DashboardMode; deviceQuery: ReturnType<typeof useDeviceStats> }) {
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapError, setMapError] = useState<Error | null>(null);
   const [mapAttempt, setMapAttempt] = useState(0);
@@ -54,11 +52,11 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
   const sitesQuery = useSiteData();
   const residenceQuery = useResidenceDistribution();
   const diversionQuery = useDiversionStats();
-  const deviceQuery = useDeviceStats();
   const trendQuery = usePerformanceTrend();
   const siteDetails = siteDetailsQuery.data;
   const dailyStats = dailyQuery.data;
   const sites = sitesQuery.data;
+  const mainHall = sites.find(s => s.name === '市民中心（主厅）');
   const residence = residenceQuery.data;
   const diversion = diversionQuery.data;
   const deviceStats = deviceQuery.data;
@@ -79,7 +77,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
     () => [...residence].sort((a, b) => b.value - a.value).slice(0, 5),
     [residence],
   );
-  const maxResidence = topDistricts[0]?.value ?? 1;
+  const maxResidence = Math.max(topDistricts[0]?.value ?? 0, 1);
 
   const statusCount = useMemo(() => {
     const count = { normal: 0, busy: 0, alert: 0 };
@@ -196,7 +194,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
         },
         data: residence,
       },
-      ...(mode === 'report'
+      ...(mode === 'report' && mainHall
         ? [
             {
               type: 'lines',
@@ -205,16 +203,15 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
               lineStyle: { color: 'rgba(240, 185, 90, 0.65)', width: 1, opacity: 0.8, curveness: 0.18 },
               data: sites
                 .filter(s => s.name !== '市民中心（主厅）')
-                .map(s => ({ coords: [s.coord, MAIN_HALL] })),
+                .map(s => ({ coords: [s.coord, mainHall.coord] })),
             },
           ]
         : []),
       {
-        type: 'effectScatter',
+        type: 'scatter',
         coordinateSystem: 'geo',
         geoIndex: 0,
         zlevel: 3,
-        rippleEffect: { show: false },
         label: {
           show: !phone,
           position: 'right',
@@ -250,20 +247,22 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
     ? [
         (() => {
           const delta = trendLast.平均等待 - trendFirst.平均等待;
-          const pct = trendFirst.平均等待 === 0 ? 0 : (delta / trendFirst.平均等待) * 100;
+          const change = trendFirst.平均等待 === 0
+            ? `${signed(delta, 1)} 分钟`
+            : `${signed(delta / trendFirst.平均等待 * 100, 0)}%`;
           return {
             label: '高峰平均等待',
             value: `${trendLast.平均等待} 分钟`,
-            sub: `较${trendFirst.month} ${signed(pct, 0)}%`,
+            sub: `较${trendFirst.month} ${change}`,
             color: deltaTone(delta < 0, Math.abs(delta) < 0.05),
           };
         })(),
         (() => {
           const delta = trendLast.网办率 - trendFirst.网办率;
           return {
-            label: '网办分流率',
+            label: '网办率',
             value: `${trendLast.网办率}%`,
-            sub: `较${trendFirst.month} ${signed(delta, 1)} pp`,
+            sub: `较${trendFirst.month} ${signed(delta, 1)} 个百分点`,
             color: deltaTone(delta > 0, Math.abs(delta) < 0.05),
           };
         })(),
@@ -272,7 +271,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
           return {
             label: '好差评满意率',
             value: `${trendLast.满意率}%`,
-            sub: `较${trendFirst.month} ${signed(delta, 1)} pp`,
+            sub: `较${trendFirst.month} ${signed(delta, 1)} 个百分点`,
             color: deltaTone(delta > 0, Math.abs(delta) < 0.05),
           };
         })(),
@@ -349,7 +348,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
               onEvents={{
                 click: (params: { seriesType?: string; name?: string }) => {
                   if (!params.name) return;
-                  if (params.seriesType === 'effectScatter') {
+                  if (params.seriesType === 'scatter') {
                     setSelectedSite(params.name);
                   } else if (params.seriesType === 'map') {
                     const site = sites.find(s => s.name.startsWith(params.name!));
@@ -376,16 +375,16 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
                   {
                     label: '网办分流率',
                     value: `${diversion.onlineRate}%`,
-                    sub: `环比 ${onlineTrend > 0 ? '+' : ''}${onlineTrend} pp`,
+                    sub: `环比 ${onlineTrend > 0 ? '+' : ''}${onlineTrend} 个百分点`,
                     subColor: deltaTone(onlineTrendUp, onlineTrend === 0),
                   },
-                  { label: '预约爽约率', value: `${diversion.noShowRate}%`, sub: '建议收紧放号', subColor: 'var(--gov-warning)' },
-                  { label: '自助办理占比', value: `${diversion.selfServiceShare}%`, sub: '目标 30%', subColor: 'var(--gov-text-muted)' },
+                  { label: '预约爽约率', value: `${diversion.noShowRate}%`, sub: '', subColor: 'var(--gov-text-muted)' },
+                  { label: '自助办理占比', value: `${diversion.selfServiceShare}%`, sub: '', subColor: 'var(--gov-text-muted)' },
                 ].map(t => (
                   <div key={t.label} className="flex flex-col items-center justify-center bg-[var(--gov-bg-panel)] px-2">
                     <span className="font-mono text-2xl font-semibold tabular-nums text-[var(--gov-text-primary)]">{t.value}</span>
                     <span className="mt-0.5 text-[13px] text-[var(--gov-text-secondary)]">{t.label}</span>
-                    <span className="mt-0.5 text-xs tabular-nums" style={{ color: t.subColor }}>{t.sub}</span>
+                    <span className="mt-0.5 min-h-4 text-xs tabular-nums" style={{ color: t.subColor }}>{t.sub}</span>
                   </div>
                 ))}
               </div>
@@ -415,7 +414,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
             </QueryState>
           </Card>
         ) : (
-          <Card title="近 6 个月运行成效" className="h-full">
+          <Card title={performanceTrend.length > 1 ? `近 ${performanceTrend.length} 个月运行成效` : '运行成效'} className="h-full">
             <QueryState query={trendQuery}>
             <div className="split-row flex h-full items-stretch gap-3">
               <dl className="w-56 shrink-0 divide-y divide-[color:var(--gov-border)]">
@@ -424,7 +423,7 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
                     <dt className="text-xs text-[var(--gov-text-secondary)]">{t.label}</dt>
                     <dd className="text-right">
                       <div className="font-mono text-sm tabular-nums text-[var(--gov-text-primary)]">{t.value}</div>
-                      <div className="text-xs tabular-nums" style={{ color: t.color }}>{t.sub}</div>
+                      {performanceTrend.length > 1 && <div className="text-xs tabular-nums" style={{ color: t.color }}>{t.sub}</div>}
                     </dd>
                   </div>
                 ))}
@@ -438,9 +437,9 @@ export function CenterPanel({ mode }: { mode: DashboardMode }) {
                   yAxis: [
                     valueAxis(),
                     valueAxis({
-                      min: 50,
-                      max: 70,
-                      interval: 10,
+                      min: 0,
+                      max: 100,
+                      splitNumber: 4,
                       position: 'right',
                       splitLine: { show: false },
                     }),

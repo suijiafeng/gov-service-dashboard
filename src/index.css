@@ -4,7 +4,7 @@
   --gov-bg-deep: #0a2140;
   --gov-bg-panel: rgba(14, 40, 74, 0.72);
   --gov-bg-panel-strong: rgba(13, 37, 70, 0.94);
-  --gov-border: rgba(110, 168, 228, 0.55);
+  --gov-border: rgba(110, 168, 228, 0.28);
   --gov-border-strong: #7fb3e8;
   --gov-grid: rgba(140, 180, 225, 0.2);
   --gov-text-primary: #f2f7fd;
@@ -16,7 +16,7 @@
   --gov-gold: #f0b95a;
   --gov-gold-soft: #ffd188;
   --gov-success: #43cf8c;
-  --gov-danger: #f2655c;
+  --gov-danger: #ff9186;
   --gov-accent: #2e7bd1;
   --gov-warning: #f0b95a;
   --gov-link: #81d4fa;
@@ -41,24 +41,8 @@ html, body {
   height: 100%;
 }
 
-.city-backdrop {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-}
-
-@theme {
-  --animate-marquee: marquee 28s linear infinite;
-
-  @keyframes marquee {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-  }
-}
-
 .gov-btn {
+  cursor: pointer;
   transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
 }
 
@@ -67,8 +51,8 @@ html, body {
 }
 
 .gov-btn:focus-visible {
-  outline: 1px solid var(--gov-focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--gov-focus);
+  outline-offset: -2px;
 }
 
 .gov-btn:disabled {
@@ -276,11 +260,7 @@ html, body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     overflow: visible !important;
   }
-  .dash-main > .center-slot {
-    height: auto !important;
-    min-height: 620px;
-  }
-  .center-slot > .center-panel { height: 620px; }
-  .dash-main > .side-panel { width: 100% !important; height: 690px; }
+  .dash-main > .center-slot,
+  .dash-main > .side-panel { width: 100% !important; height: 896px !important; }
   .dash-main > .side-panel:last-child { grid-column: 1 / -1; }
 }

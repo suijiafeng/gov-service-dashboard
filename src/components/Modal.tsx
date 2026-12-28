@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -10,18 +10,24 @@ interface ModalProps {
 }
 
 export function Modal({ title, subtitle, onClose, children, width = 560 }: ModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/70" />
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      className="fixed inset-0 m-auto max-h-none max-w-none bg-transparent p-4 text-inherit backdrop:bg-black/70"
+      onCancel={onClose}
+      onClick={onClose}
+    >
       <div
         className="relative max-h-[82vh] rounded-lg border border-[color:var(--gov-border-strong)] bg-[var(--gov-bg-panel-strong)] shadow-[0_4px_12px_rgba(0,0,0,0.28)]"
-        style={{ width, maxWidth: '100%' }}
+        style={{ width, maxWidth: 'calc(100vw - 32px)' }}
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-[color:var(--gov-border)] px-4 py-3">
@@ -43,6 +49,6 @@ export function Modal({ title, subtitle, onClose, children, width = 560 }: Modal
           {children}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

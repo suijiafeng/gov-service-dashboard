@@ -1,8 +1,7 @@
 import { Card } from './Card';
 import { QueryState } from './QueryState';
 import { EChart, areaSeries, axisTooltip, barSeries, categoryAxis, chartGrid, valueAxis } from './EChart';
-import { useServiceItemRanking, useAgeDistribution, useWeeklyFlow, useVisitStatistics, useEducationStats } from '../hooks/useData';
-import { useChartDataRefresh } from '../hooks/useCarousel';
+import { useServiceItemRanking, useAgeDistribution, useWeeklyFlow, useVisitStatistics } from '../hooks/useData';
 import { useNarrowChart } from '../hooks/usePhoneLayout';
 import { theme } from '../theme';
 
@@ -42,17 +41,13 @@ export function LeftPanel() {
   const ageQuery = useAgeDistribution();
   const flowQuery = useWeeklyFlow();
   const visitQuery = useVisitStatistics();
-  const educationQuery = useEducationStats();
   const narrow = useNarrowChart();
-  const itemRanking = itemRankingQuery.data;
+  const itemRanking = [...itemRankingQuery.data].sort((a, b) => b.count - a.count);
   const ageData = ageQuery.data;
   const flowData = flowQuery.data;
   const visitStats = visitQuery.data;
-  const educationStats = educationQuery.data;
-  const maxItemCount = itemRanking[0]?.count ?? 1;
+  const maxItemCount = itemRanking[0]?.count || 1;
 
-  const animatedAgeData = useChartDataRefresh(ageData, 4000, 0.12);
-  const animatedFlowData = useChartDataRefresh(flowData, 5000, 0.1);
   const ring = 2 * Math.PI * 34;
 
   return (
@@ -88,9 +83,9 @@ export function LeftPanel() {
           <EChart option={{
             grid: chartGrid(0),
             tooltip: axisTooltip,
-            xAxis: categoryAxis(animatedAgeData.map(d => String(d.name))),
+            xAxis: categoryAxis(ageData.map(d => String(d.name))),
             yAxis: valueAxis(),
-            series: AGE_SERIES.map(s => barSeries(s.key, animatedAgeData.map(d => Number(d[s.key])), s.color)),
+            series: AGE_SERIES.map(s => barSeries(s.key, ageData.map(d => Number(d[s.key])), s.color)),
           }} />
         </div>
         </QueryState>
@@ -103,11 +98,11 @@ export function LeftPanel() {
           <EChart option={{
             grid: chartGrid(narrow ? 40 : 0),
             tooltip: axisTooltip,
-            xAxis: categoryAxis(animatedFlowData.map(d => String(d.name)), narrow ? 40 : 0),
+            xAxis: categoryAxis(flowData.map(d => String(d.name)), narrow ? 40 : 0),
             yAxis: valueAxis(),
             series: [
-              areaSeries('现场办理', animatedFlowData.map(d => Number(d['现场办理'])), theme.blueLight),
-              areaSeries('网上办理', animatedFlowData.map(d => Number(d['网上办理'])), theme.gold),
+              areaSeries('现场办理', flowData.map(d => Number(d['现场办理'])), theme.blueLight),
+              areaSeries('网上办理', flowData.map(d => Number(d['网上办理'])), theme.gold),
             ],
           }} />
         </div>
@@ -115,12 +110,12 @@ export function LeftPanel() {
       </Card>
 
       <Card title="办件量" className="min-h-0 flex-[2.7]">
-        <QueryState query={[visitQuery, educationQuery]}>
+        <QueryState query={visitQuery}>
         <div className="visit-grid grid h-full grid-cols-3 items-center gap-3 pt-1">
           <div className="min-w-0 space-y-3">
             <div className="text-[13px] text-[var(--gov-text-secondary)]">上月</div>
-            <Figure label="网上办理（件）" value={visitStats.lastMonth.infant} />
-            <Figure label="现场办理（件）" value={visitStats.lastMonth.adult} />
+            <Figure label="网上办理（件）" value={visitStats.lastMonth.online} />
+            <Figure label="现场办理（件）" value={visitStats.lastMonth.onSite} />
           </div>
 
           <div className="flex flex-col items-center justify-center">
@@ -131,11 +126,11 @@ export function LeftPanel() {
                   cx="40" cy="40" r="34"
                   fill="transparent" stroke={theme.gold} strokeWidth="3"
                   strokeDasharray={ring}
-                  strokeDashoffset={ring - (ring * educationStats.bachelor) / 100}
+                  strokeDashoffset={ring - (ring * visitStats.onlineRate) / 100}
                 />
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="font-mono text-sm font-semibold tabular-nums text-[var(--gov-text-primary)]">{educationStats.bachelor}%</span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-[var(--gov-text-primary)]">{visitStats.onlineRate}%</span>
               </div>
             </div>
             <div className="mt-1 text-[13px] tracking-normal text-[var(--gov-text-secondary)]">网上办件率</div>
@@ -143,8 +138,8 @@ export function LeftPanel() {
 
           <div className="min-w-0 space-y-3">
             <div className="text-[13px] text-[var(--gov-text-secondary)]">本月截至今日</div>
-            <Figure label="即办件（件）" value={visitStats.thisMonth.youth} />
-            <Figure label="承诺件（件）" value={visitStats.thisMonth.elderly} />
+            <Figure label="即办件（件）" value={visitStats.thisMonth.immediate} />
+            <Figure label="承诺件（件）" value={visitStats.thisMonth.committed} />
           </div>
         </div>
         </QueryState>

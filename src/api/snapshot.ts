@@ -1,7 +1,7 @@
 import * as demo from './mock/data.ts';
 import { countOpenWindows } from '../utils/alertEngine.ts';
 
-export type DashboardData = Omit<typeof demo, 'announcement'> & { announcement: string };
+export type DashboardData = typeof demo;
 export interface Snapshot {
   generatedAt: number;
   data: DashboardData;
@@ -12,6 +12,26 @@ const sections = Object.keys(demo) as (keyof DashboardData)[];
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// 旧接口沿用早期统计字段名。只补缺少的新字段，值和类型仍按当前契约校验。
+function normalizeFields(data: Record<string, unknown>) {
+  const result = { ...data };
+  if (Array.isArray(data.serviceRecords)) {
+    result.serviceRecords = data.serviceRecords.map(row =>
+      record(row) && !('ticketNo' in row) ? { ...row, ticketNo: row.date } : row);
+  }
+  const stats = data.visitStatistics;
+  if (record(stats) && record(stats.lastMonth) && record(stats.thisMonth)) {
+    const { lastMonth, thisMonth } = stats;
+    result.visitStatistics = {
+      onlineRate: record(data.educationStats) ? data.educationStats.bachelor : undefined,
+      ...stats,
+      lastMonth: { online: lastMonth.infant, onSite: lastMonth.adult, ...lastMonth },
+      thisMonth: { immediate: thisMonth.youth, committed: thisMonth.elderly, ...thisMonth },
+    };
+  }
+  return result;
 }
 
 // 只使用样例的字段名与类型，不把示例值补入外部数据。
@@ -47,18 +67,19 @@ export function parseSnapshot(input: unknown, now = Date.now()): Snapshot {
       !Number.isSafeInteger(input.generatedAt)) throw new Error('缺少快照数据或生成时间');
   if (now - input.generatedAt >= MAX_AGE_MS) throw new Error('数据已超过 60 秒未更新');
   if (input.generatedAt > now + 5000) throw new Error('快照时间晚于当前时间，请检查时钟');
+  const data = normalizeFields(input.data);
   for (const key of sections) {
     if (key === 'siteDetails') {
-      if (!record(input.data[key])) throw new Error('缺少网点详情');
+      if (!record(data[key])) throw new Error('缺少网点详情');
       const sample = Object.values(demo.siteDetails)[0];
-      for (const value of Object.values(input.data[key])) check(value, sample, key);
+      for (const value of Object.values(data[key])) check(value, sample, key);
     } else {
-      check(input.data[key], demo[key], key);
+      check(data[key], demo[key], key);
     }
   }
-  const d = input.data as DashboardData;
+  const d = data as DashboardData;
   const { lastMonth, thisMonth } = d.visitStatistics;
-  if (![lastMonth.infant, lastMonth.adult, thisMonth.youth, thisMonth.elderly].every(Number.isSafeInteger)) {
+  if (![lastMonth.online, lastMonth.onSite, thisMonth.immediate, thisMonth.committed].every(Number.isSafeInteger)) {
     throw new Error('办件量必须为整数');
   }
   if (!d.queueData.length || !d.windowMatrix.length || !d.deviceStats.devices.length) {

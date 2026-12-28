@@ -47,14 +47,13 @@ export function combineQueries(
 }
 
 // 通用数据加载 Hook
-function useApiData<K extends keyof DashboardData>(
-  key: K,
-  fetcher: () => Promise<{ data: DashboardData[K] }>,
-  initialValue: DashboardData[K],
-  isEmpty: (data: DashboardData[K]) => boolean = isEmptyData,
-): QueryResult<DashboardData[K]> {
+function useApiData<T>(
+  fetcher: (() => Promise<{ data: T }>) & { key: keyof DashboardData },
+  initialValue: T,
+  isEmpty: (data: T) => boolean = isEmptyData,
+): QueryResult<T> {
   const source = useSnapshot();
-  const [data, setData] = useState<DashboardData[K]>(initialValue);
+  const [data, setData] = useState<T>(initialValue);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -90,7 +89,7 @@ function useApiData<K extends keyof DashboardData>(
   }, [attempt, fetcher, source]);
 
   if (source) {
-    const value = source.data[key];
+    const value = source.data[fetcher.key] as T;
     return { data: value, loading: false, error: null, empty: isEmpty(value), retry };
   }
 
@@ -103,47 +102,40 @@ function useApiData<K extends keyof DashboardData>(
   };
 }
 
-// ============ 左侧面板 Hooks ============
-
-export function useServiceCategories() {
-  return useApiData('serviceCategories', api.getServiceCategories, [] as string[]);
-}
-
 export function useAgeDistribution() {
-  return useApiData('ageDistributionData', api.getAgeDistribution, [] as api.AgeDistributionItem[]);
+  return useApiData(api.getAgeDistribution, [] as api.AgeDistributionItem[]);
 }
 
 export function useWeeklyFlow() {
-  return useApiData('weeklyFlowData', api.getWeeklyFlow, [] as api.WeeklyFlowItem[]);
+  return useApiData(api.getWeeklyFlow, [] as api.WeeklyFlowItem[]);
 }
 
 export function useVisitStatistics() {
-  return useApiData('visitStatistics', api.getVisitStatistics, {
-    lastMonth: { infant: 0, adult: 0 },
-    thisMonth: { youth: 0, elderly: 0 },
+  return useApiData(api.getVisitStatistics, {
+    onlineRate: 0,
+    lastMonth: { online: 0, onSite: 0 },
+    thisMonth: { immediate: 0, committed: 0 },
   } as api.VisitStatistics);
 }
 
-// ============ 右侧面板 Hooks ============
-
 export function useAnnouncement() {
-  return useApiData('announcement', api.getAnnouncement, '');
+  return useApiData(api.getAnnouncement, '');
 }
 
 export function useServiceRecords() {
-  return useApiData('serviceRecords', api.getServiceRecords, [] as api.ServiceRecord[]);
+  return useApiData(api.getServiceRecords, [] as api.ServiceRecord[]);
 }
 
 export function useWindowUsage() {
-  return useApiData('windowUsageData', api.getWindowUsage, [] as api.WindowUsageItem[]);
+  return useApiData(api.getWindowUsage, [] as api.WindowUsageItem[]);
 }
 
 export function useStaffData() {
-  return useApiData('staffData', api.getStaffData, [] as api.StaffDataItem[]);
+  return useApiData(api.getStaffData, [] as api.StaffDataItem[]);
 }
 
 export function useDailyServiceStats() {
-  return useApiData('dailyServiceStats', api.getDailyServiceStats, {
+  return useApiData(api.getDailyServiceStats, {
     totalAppointments: 0,
     pending: 0,
     completed: 0,
@@ -152,43 +144,20 @@ export function useDailyServiceStats() {
   } as api.DailyServiceStats);
 }
 
-// ============ 中间面板 Hooks ============
-
-export function useEquipmentStats() {
-  return useApiData('equipmentStats', api.getEquipmentStats, [] as api.EquipmentStatsItem[]);
-}
-
-export function useMapFlowData() {
-  return useApiData('mapFlowData', api.getMapFlowData, {
-    lines: [],
-    cities: [],
-  } as api.MapFlowData);
-}
-
-export function useProvinceVisits() {
-  return useApiData('provinceVisitData', api.getProvinceVisits, [] as api.ProvinceVisitItem[]);
-}
-
-export function useEducationStats() {
-  return useApiData('educationStats', api.getEducationStats, { bachelor: 0 } as api.EducationStats);
-}
-
 export function useAppointmentSlots() {
-  return useApiData('appointmentSlots', api.getAppointmentSlots, [] as { time: string; count: number }[]);
+  return useApiData(api.getAppointmentSlots, [] as { time: string; count: number }[]);
 }
-
-// ============ v2 调度模式 Hooks ============
 
 export function useQueueData() {
-  return useApiData('queueData', api.getQueueData, [] as api.QueueItem[]);
+  return useApiData(api.getQueueData, [] as api.QueueItem[]);
 }
 
 export function useWindowMatrix() {
-  return useApiData('windowMatrix', api.getWindowMatrix, [] as api.WindowMatrixItem[]);
+  return useApiData(api.getWindowMatrix, [] as api.WindowMatrixItem[]);
 }
 
 export function useEfficiencyStats() {
-  return useApiData('efficiencyStats', api.getEfficiencyStats, {
+  return useApiData(api.getEfficiencyStats, {
     onTimeRate: 0,
     immediateRate: 0,
     avgProcessMinutes: 0,
@@ -197,11 +166,11 @@ export function useEfficiencyStats() {
 }
 
 export function useOverdueItems() {
-  return useApiData('overdueItems', api.getOverdueItems, [] as api.OverdueRecord[]);
+  return useApiData(api.getOverdueItems, [] as api.OverdueRecord[]);
 }
 
 export function useSatisfactionStats() {
-  return useApiData('satisfactionStats', api.getSatisfactionStats, {
+  return useApiData(api.getSatisfactionStats, {
     todayRate: 0,
     weekRate: 0,
     counts: { great: 0, good: 0, ok: 0, bad: 0 },
@@ -210,19 +179,19 @@ export function useSatisfactionStats() {
 }
 
 export function useStaffPerformance() {
-  return useApiData('staffPerformance', api.getStaffPerformance, [] as api.StaffPerformanceItem[]);
+  return useApiData(api.getStaffPerformance, [] as api.StaffPerformanceItem[]);
 }
 
 export function useSiteData() {
-  return useApiData('siteData', api.getSiteData, [] as api.SiteItem[]);
+  return useApiData(api.getSiteData, [] as api.SiteItem[]);
 }
 
 export function useResidenceDistribution() {
-  return useApiData('residenceDistribution', api.getResidenceDistribution, [] as api.ResidenceItem[]);
+  return useApiData(api.getResidenceDistribution, [] as api.ResidenceItem[]);
 }
 
 export function useDiversionStats() {
-  return useApiData('diversionStats', api.getDiversionStats, {
+  return useApiData(api.getDiversionStats, {
     onlineRate: 0,
     onlineRateTrend: 0,
     noShowRate: 0,
@@ -231,21 +200,21 @@ export function useDiversionStats() {
 }
 
 export function useDeviceStats() {
-  return useApiData('deviceStats', api.getDeviceStats, { devices: [], workOrders: [] } as api.DeviceStats);
+  return useApiData(api.getDeviceStats, { devices: [], workOrders: [] } as api.DeviceStats);
 }
 
 export function useSiteDetails() {
-  return useApiData('siteDetails', api.getSiteDetails, {} as api.SiteDetails);
+  return useApiData(api.getSiteDetails, {} as api.SiteDetails);
 }
 
 export function useWindowDetails() {
-  return useApiData('windowDetails', api.getWindowDetails, [] as api.WindowDetailItem[]);
+  return useApiData(api.getWindowDetails, [] as api.WindowDetailItem[]);
 }
 
 export function useServiceItemRanking() {
-  return useApiData('serviceItemRanking', api.getServiceItemRanking, [] as api.ServiceItemRankingItem[]);
+  return useApiData(api.getServiceItemRanking, [] as api.ServiceItemRankingItem[]);
 }
 
 export function usePerformanceTrend() {
-  return useApiData('performanceTrend', api.getPerformanceTrend, [] as api.PerformanceTrendItem[]);
+  return useApiData(api.getPerformanceTrend, [] as api.PerformanceTrendItem[]);
 }

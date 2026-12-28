@@ -1,4 +1,4 @@
-// Mock 数据定义
+// 本地演示数据，叫号记录和网点信息均为虚构。
 import { countOpenWindows } from '../../utils/alertEngine.ts';
 
 // 市民年龄分布数据
@@ -20,10 +20,7 @@ export const weeklyFlowData = [
   { name: '周日', 现场办理: 168, 网上办理: 221 },
 ];
 
-// 热门办理事项
-export const serviceCategories = ['户籍办理', '社保查询', '营业执照', '不动产登记', '公积金', '税务申报'];
-
-// 今日办理事项排行（按实际办件量，支撑动态开窗与物料准备）
+// 今日办件量
 export const serviceItemRanking = [
   { name: '社会保障卡补领', count: 186, trend: 4 },
   { name: '不动产转移登记', count: 142, trend: -11 },
@@ -45,13 +42,14 @@ export const performanceTrend = [
 
 // 业务办理统计
 export const visitStatistics = {
+  onlineRate: 64.2,
   lastMonth: {
-    infant: 38462,
-    adult: 29107,
+    online: 38462,
+    onSite: 29107,
   },
   thisMonth: {
-    youth: 21046,
-    elderly: 8731,
+    immediate: 21046,
+    committed: 8731,
   },
 };
 
@@ -74,16 +72,16 @@ export const announcement = '请通过浙里办或本厅官网预约。3 至 5 �
 
 // 服务叫号记录
 export const serviceRecords = [
-  { date: 'A0231', name: '张*', service: '新生儿入户', status: '已完成' },
-  { date: 'B0089', name: '欧阳**', service: '养老保险关系转移', status: '办理中' },
-  { date: 'A0232', name: '王*', service: '个体工商户设立', status: '已完成' },
-  { date: 'C0045', name: '司马*', service: '二手房转移登记', status: '待叫号' },
-  { date: 'B0090', name: '陈**', service: '住房公积金提取', status: '办理中' },
-  { date: 'A0233', name: '李*', service: '发票代开', status: '已完成' },
-  { date: 'D0031', name: '上官*', service: '社会保障卡补领', status: '过号' },
-  { date: 'C0046', name: '周*', service: '食品经营许可变更', status: '已完成' },
-  { date: 'B0091', name: '吴**', service: '医保费用报销', status: '办理中' },
-  { date: 'A0234', name: '郑*', service: '不动产抵押登记', status: '待叫号' },
+  { ticketNo: 'A0231', name: '张*', service: '新生儿入户', status: '已完成' },
+  { ticketNo: 'B0089', name: '欧阳**', service: '养老保险关系转移', status: '办理中' },
+  { ticketNo: 'A0232', name: '王*', service: '个体工商户设立', status: '已完成' },
+  { ticketNo: 'C0045', name: '司马*', service: '二手房转移登记', status: '待叫号' },
+  { ticketNo: 'B0090', name: '陈**', service: '住房公积金提取', status: '办理中' },
+  { ticketNo: 'A0233', name: '李*', service: '发票代开', status: '已完成' },
+  { ticketNo: 'D0031', name: '上官*', service: '社会保障卡补领', status: '过号' },
+  { ticketNo: 'C0046', name: '周*', service: '食品经营许可变更', status: '已完成' },
+  { ticketNo: 'B0091', name: '吴**', service: '医保费用报销', status: '办理中' },
+  { ticketNo: 'A0234', name: '郑*', service: '不动产抵押登记', status: '待叫号' },
 ];
 
 // 各窗口服务量
@@ -113,43 +111,7 @@ export const dailyServiceStats = {
   praised: 4940,
 };
 
-// 自助服务终端统计
-export const equipmentStats = [
-  { name: '自助终端1', count: '620', percent: '-9%', trend: 'down' as const },
-  { name: '自助终端2', count: '129', percent: '8%', trend: 'up' as const },
-  { name: '自助终端3', count: '208', percent: '11%', trend: 'up' as const },
-  { name: '自助终端4', count: '568', percent: '-26%', trend: 'down' as const },
-  { name: '自助终端5', count: '312', percent: '6%', trend: 'up' as const },
-  { name: '自助终端6', count: '760', percent: '52%', trend: 'up' as const },
-  { name: '自助终端7', count: '114', percent: '10%', trend: 'none' as const },
-];
-
-// 地图流向数据
-export const mapFlowData = {
-  lines: [
-    { coords: [[116.405285, 39.904989], [121.473701, 31.230416]] }, // 北京 to 上海
-    { coords: [[114.05956, 22.54286], [116.405285, 39.904989]] },   // 深圳 to 北京
-    { coords: [[104.065735, 30.659462], [113.264385, 23.12911]] },  // 成都 to 广州
-    { coords: [[108.948024, 34.263161], [116.405285, 39.904989]] }, // 西安 to 北京
-  ],
-  cities: [
-    { name: '北京', value: [116.405285, 39.904989] },
-    { name: '上海', value: [121.473701, 31.230416] },
-    { name: '广州', value: [113.264385, 23.12911] },
-    { name: '深圳', value: [114.05956, 22.54286] },
-    { name: '成都', value: [104.065735, 30.659462] },
-    { name: '西安', value: [108.948024, 34.263161] },
-  ],
-};
-
-// 网上办件率
-export const educationStats = {
-  bachelor: 64.2,
-};
-
-// ==================== v2 调度模式数据 ====================
-
-// 窗口状态矩阵（来源：一窗受理平台坐席状态）
+// 窗口状态
 export type WindowStatus = 'busy' | 'idle' | 'paused' | 'away';
 export const windowMatrix: { id: string; business: string; status: WindowStatus; item?: string; elapsed?: number }[] = [
   { id: '01', business: '综合受理', status: 'busy', item: '营业执照设立', elapsed: 12 },
@@ -170,7 +132,7 @@ export const windowMatrix: { id: string; business: string; status: WindowStatus;
   { id: '16', business: '综合受理', status: 'away' },
 ];
 
-// 业务队列实时状态（来源：排队叫号系统，P1 切换为 WebSocket 推送）
+// 业务队列
 export const queueData = [
   { type: '综合受理', waiting: 12, avgMinutes: 9 },
   { type: '社保医保', waiting: 38, avgMinutes: 11 },
@@ -180,7 +142,7 @@ export const queueData = [
   { type: '公积金', waiting: 3, avgMinutes: 6 },
 ].map(q => ({ ...q, openWindows: countOpenWindows(windowMatrix, q.type) }));
 
-// 效能考核指标（来源：一窗受理平台）
+// 效能考核指标
 export const efficiencyStats = {
   onTimeRate: 97.4,        // 承诺件按期办结率 %
   immediateRate: 71.6,     // 即办件占比 %
@@ -210,7 +172,7 @@ export const overdueItems = [
   },
 ];
 
-// 好差评满意度（来源：好差评系统）
+// 好差评满意度
 export const satisfactionStats = {
   todayRate: 94.7,
   weekRate: 95.8,
@@ -249,7 +211,7 @@ export const siteData: { name: string; coord: [number, number]; status: SiteStat
   { name: '建德市便民中心', coord: [119.372981, 29.48107], status: 'normal', waiting: 8 },
 ];
 
-// 网点运行详情（点击地图网点查看；P1 对接各分中心叫号系统后实时生成）
+// 按网点的排队人数生成详情
 const SITE_BUSINESSES = ['综合受理', '社保医保', '户籍身份', '不动产登记', '税务办理'];
 const SITE_QUEUE_RATIO = [0.3, 0.26, 0.19, 0.15, 0.1];
 export const siteDetails = Object.fromEntries(
@@ -312,7 +274,7 @@ export const diversionStats = {
   selfServiceShare: 19.4,  // 自助办理占比 %
 };
 
-// 设备运行状态（来源：终端管理平台心跳）
+// 设备运行状态
 export type DeviceStatus = 'online' | 'offline' | 'fault';
 export const deviceStats = {
   devices: [
@@ -330,38 +292,3 @@ export const deviceStats = {
     { id: 'WO-20261119-0144', device: '评价器05', status: '处理中', time: '09:36:41' },
   ],
 };
-
-// 各省市来访办事人数（用于地图着色与排行）
-export const provinceVisitData = [
-  { name: '广东省', value: 4820 },
-  { name: '北京市', value: 4350 },
-  { name: '上海市', value: 3980 },
-  { name: '四川省', value: 3420 },
-  { name: '浙江省', value: 3160 },
-  { name: '江苏省', value: 2870 },
-  { name: '山东省', value: 2540 },
-  { name: '河南省', value: 2310 },
-  { name: '湖北省', value: 2080 },
-  { name: '陕西省', value: 1860 },
-  { name: '湖南省', value: 1720 },
-  { name: '福建省', value: 1580 },
-  { name: '安徽省', value: 1430 },
-  { name: '河北省', value: 1350 },
-  { name: '重庆市', value: 1290 },
-  { name: '辽宁省', value: 1120 },
-  { name: '江西省', value: 980 },
-  { name: '广西壮族自治区', value: 920 },
-  { name: '云南省', value: 860 },
-  { name: '山西省', value: 780 },
-  { name: '贵州省', value: 720 },
-  { name: '黑龙江省', value: 650 },
-  { name: '吉林省', value: 590 },
-  { name: '天津市', value: 560 },
-  { name: '内蒙古自治区', value: 480 },
-  { name: '甘肃省', value: 420 },
-  { name: '新疆维吾尔自治区', value: 380 },
-  { name: '海南省', value: 320 },
-  { name: '宁夏回族自治区', value: 260 },
-  { name: '青海省', value: 190 },
-  { name: '西藏自治区', value: 120 },
-];
