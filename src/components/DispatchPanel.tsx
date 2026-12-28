@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Card } from './Card';
 import { Modal } from './Modal';
 import { QueryState } from './QueryState';
@@ -27,6 +27,7 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
   const [focusBusiness, setFocusBusiness] = useState<string | null>(null);
   const [showReviewed, setShowReviewed] = useState(false);
   const [lastMarked, setLastMarked] = useState<string | null>(null);
+  const lastAlertClick = useRef<{ key: string; x: number; y: number; time: number } | null>(null);
   const undo = reviewed.find(a => a.key === lastMarked);
   const focusedQueue = queues.find(q => q.type === focusBusiness);
   const recommendedId = focusBusiness ? diversionPlan(focusBusiness, windows, alerts.access ?? []).windowId : undefined;
@@ -37,6 +38,19 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
   const queueList = useRef<HTMLDivElement>(null);
   const visibleAlerts = showReviewed ? reviewed : pending;
   const longestWait = Math.max(...queues.map(estimateWaitMinutes).filter(Number.isFinite), 1);
+
+  function toggleAlert(event: MouseEvent<HTMLButtonElement>, key: string) {
+    // 行移走后，原位置的第二次点击可能落到下一条预警。键盘操作不受影响。
+    if (event.detail > 0) {
+      const { clientX: x, clientY: y, timeStamp: time } = event;
+      const previous = lastAlertClick.current;
+      if (previous && previous.key !== key && time - previous.time < 400 &&
+        Math.hypot(x - previous.x, y - previous.y) < 10) return;
+      lastAlertClick.current = { key, x, y, time };
+    }
+    markAcknowledged(key, !showReviewed);
+    setLastMarked(showReviewed ? null : key);
+  }
 
   function showWindows(business: string, moveFocus = true) {
     setFocusBusiness(business);
@@ -195,10 +209,7 @@ export function DispatchPanel({ alerts, onOpenOverdue }: DispatchPanelProps) {
                     ) : <div className="flex-1 px-1 py-1">{content}</div>}
                     <button
                       type="button"
-                      onClick={() => {
-                        markAcknowledged(a.key, !showReviewed);
-                        setLastMarked(showReviewed ? null : a.key);
-                      }}
+                      onClick={event => toggleAlert(event, a.key)}
                       aria-label={`${showReviewed ? '恢复待确认' : '标记已知悉'}，${a.message}`}
                       className="gov-btn min-h-9 shrink-0 rounded-md border border-[color:var(--gov-border)] px-2 text-xs hover:bg-[#24496e]"
                     >
